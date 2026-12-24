@@ -1,4 +1,5 @@
-import {useEffect, useState} from "react";
+import {useEffect, useState, useRef} from "react";
+import Dock from "./Dock.jsx";
 import {ShieldAlert, BadgeCheck, Bell, BookOpen, Calendar, Camera, Check, Clock, Copy, FileText, Fingerprint, Gauge, Globe, History, Info, KeyRound, Languages, LifeBuoy, Lock, LogOut, Percent,
   RefreshCw, Search, ShieldCheck, Smartphone, Star, Sun, Tag, Trash2, User, Hash, Wallet, X} from "lucide-react";
 import {api, customerToken, go, setSignedOut} from "./lib.js";
@@ -27,6 +28,7 @@ export function deviceName() {
 
 export function SettingsPage({me, flow, refresh}) {
   const [query, setQuery] = useState(null), [sheet, setSheet] = useState(""), [note, setNote] = useState("");
+  const photo = useRef(null);
   const a = me.account, verified = me.kyc.status === "verified";
   const kyc = {verified: "Verified", pending: "Under review", rejected: "Not approved", none: "Not verified"}[me.kyc.status];
   const off = <span className="switch" role="switch" aria-checked="false" aria-disabled="true" />;
@@ -57,7 +59,7 @@ export function SettingsPage({me, flow, refresh}) {
 
   return (
     <>
-      <Title as="h2" end={<div className={"searchwrap" + (query !== null ? " open" : "")}>
+      <Title as="h2" extra={<Dock photo={photo}>{me.photo ? <img src={me.photo} alt="" /> : <User size={20} />}</Dock>} end={<div className={"searchwrap" + (query !== null ? " open" : "")}>
         <input className="search" type="search" aria-label={t("Search")} placeholder={t("Search")} value={query || ""} tabIndex={query === null ? -1 : 0} aria-hidden={query === null}
           onChange={e => setQuery(e.target.value)} onKeyDown={e => { if (e.key === "Escape") setQuery(null) }} />
         <button type="button" className="searchbtn" aria-label={t("Search")} aria-expanded={query !== null} onClick={() => setQuery(query === null ? "" : null)}>{query === null ? <Search size={19} /> : <X size={19} />}</button>
@@ -65,7 +67,7 @@ export function SettingsPage({me, flow, refresh}) {
       <div className="card idcard">
         <div className="idleft">
           <button type="button" className="idphoto" aria-label={t("Change photo")} onClick={() => go("account")}>
-            <i>{me.photo ? <img src={me.photo} alt="" /> : <User size={32} />}</i></button>
+            <i ref={photo}>{me.photo ? <img src={me.photo} alt="" /> : <User size={32} />}</i></button>
           <button type="button" className={"kycpill " + me.kyc.status} data-kyc={me.kyc.status} onClick={() => open("verify")}>
             {verified ? <BadgeCheck size={14} /> : me.kyc.status === "pending" ? <Clock size={14} /> : <ShieldAlert size={14} />}{t(kyc)}</button>
           {!me.photo && <small aria-hidden="true">{t("Tap to upload")}</small>}

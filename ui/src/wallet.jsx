@@ -1,4 +1,5 @@
 import {Fragment, useEffect, useState, useRef} from "react";
+import Dock from "./Dock.jsx";
 import {Ban, BookOpen, ArrowDownLeft, ArrowUpRight, ArrowRight, Bell, Bitcoin, Check, Clock, Coffee, Droplets, FileText, GraduationCap, HandCoins, History as HistoryIcon, Info, Keyboard, Landmark,
   BellRing, Share2, Repeat, ShieldCheck, LayoutGrid, LifeBuoy, Link2, LogOut, Plus, ScanLine, ShoppingBasket, Signal, Smartphone, Laptop, Star, Tv, Tag, Percent, Search, Globe, Camera, Trash2, Coins, QrCode, Moon, Eye, EyeOff, User, Wallet, X, Zap} from "lucide-react";
 import {api, currency, customerToken, setSignedOut, go, inAccount, inputValue, money, newKey, offline, setCurrency, skipSignIn, toUnits, useCountUp} from "./lib.js";
@@ -456,15 +457,16 @@ function Cropper({img, onSave, onCancel}) {
 }
 
 export function Account({me, refresh}) {
+  const face = useRef(null);
   const [error, setError] = useState(""), [saved, setSaved] = useState(""), [picked, setPicked] = useState(null);
   const save = async (change, message) => { await api("profile", change); setSaved(message); refresh() };
   const photo = async change => { setError(""); setSaved(""); try { await save(await change(), "Picture updated.") } catch (e) { setError(e.message) } };
   return (
     <>
-      <Title>{t("My account")}</Title>
+      <Title extra={<Dock photo={face}><Picture me={me} /></Dock>}>{t("My account")}</Title>
       {picked && <Cropper img={picked} onCancel={() => setPicked(null)} onSave={data => { setPicked(null); photo(() => ({photo: data})) }} />}
       <div className="who" hidden={Boolean(picked)}>
-        <div className="face big"><Picture me={me} /></div>
+        <div className="face big" ref={face}><Picture me={me} /></div>
         <label className="photobtn"><Camera size={16} />{t(me.photo ? "Change picture" : "Add picture")}
           <input type="file" accept="image/png,image/jpeg,image/webp" onChange={e => { const file = e.target.files[0]; e.target.value = ""; if (file) { setError(""); setSaved(""); loadPicture(file).then(setPicked, err => setError(err.message)) } }} />
         </label>
