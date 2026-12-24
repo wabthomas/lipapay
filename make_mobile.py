@@ -1,6 +1,7 @@
 """Build the phone app's web files from demo.html: mobile/www (inside the apps) and mobile/pwa (upload to any web host).
 Usage: python3 build_demo.py && python3 make_mobile.py, then `npx cap sync` in mobile/."""
 import json
+import os
 import time
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
@@ -8,6 +9,18 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = Path(__file__).parent / "mobile"
 for d in ("www", "pwa", "assets"):
     (ROOT / d).mkdir(parents=True, exist_ok=True)
+
+# LIPA_SERVER_URL=https://... makes the phone app open your online server (shared data).
+# Without it the app is the offline demo.
+config_file = ROOT / "capacitor.config.json"
+config = json.loads(config_file.read_text())
+server = os.environ.get("LIPA_SERVER_URL", "").rstrip("/")
+if server and not server.startswith("https://"):
+    raise SystemExit("LIPA_SERVER_URL must start with https://")
+config.pop("server", None)
+if server:
+    config["server"] = {"url": server}
+config_file.write_text(json.dumps(config, indent=2) + "\n")
 
 # no staff portals in the customer's phone app
 html = Path(__file__).parent.joinpath("demo.html").read_text()
@@ -54,3 +67,4 @@ addEventListener("activate", e => e.waitUntil(caches.keys().then(k => Promise.al
 addEventListener("fetch", e => { if (e.request.method === "GET") e.respondWith(fetch(e.request).then(r => { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); return r }).catch(() => caches.match(e.request))) });
 """ % time.time())
 print("mobile/www and mobile/pwa written")
+print("phone app opens:", server or "the offline demo")

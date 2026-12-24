@@ -1,0 +1,14 @@
+# Render "Blueprint": New > Blueprint, pick this repository, then fill in the two secret values.
+services:
+  - type: web
+    name: lipapay
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python3 server.py
+    healthCheckPath: /
+    envVars:
+      - key: DATABASE_URL       # Supabase > Connect > Session pooler (port 5432), with your database password
+        sync: false
+      - key: LIPA_STAFF_PIN     # 4 digits for the admin, merchant and agent accounts; set before the first start
+        sync: false

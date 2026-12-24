@@ -1,5 +1,16 @@
+import os
+import secrets
 import unittest
-from server import App, fee_for
+import server
+from server import fee_for
+
+POSTGRES = os.environ.get("LIPA_TEST_PG")      # run the same tests against PostgreSQL: LIPA_TEST_PG=postgresql://...
+
+
+def App(*args, **kw):
+    if POSTGRES:                                # a fresh private schema for every app
+        args, kw["schema"] = (POSTGRES,), "t" + secrets.token_hex(6)
+    return server.App(*args, **kw)
 
 FRANK, KABILA = "+243999228985", "+243810000001"
 

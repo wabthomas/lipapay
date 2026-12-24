@@ -4,7 +4,8 @@ Each customer has two separate accounts: US dollars (held in integer cents) and 
 (held in whole francs). Money never moves between currencies; every movement is a balanced ledger posting.
 Payment providers are SIMULATED: no real money or SMS is involved.
 """
-import hashlib, hmac, json, os, re, secrets, sqlite3, threading, time
+import hashlib, hmac, json, os, re, secrets, threading, time
+from db import connect
 from urllib.request import urlopen
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -134,11 +135,13 @@ class App(Disputes, Ratings, Kyc, Admin, Account):
     hash_secret = staticmethod(hash_pin)
     check_pin_format = staticmethod(check_new_pin)
 
-    def __init__(self, db_path=":memory:", demo=True, clock=time.time, seed=True, fetch_rate=download_rate):
+    def __init__(self, db_path=":memory:", demo=True, clock=time.time, seed=True, fetch_rate=download_rate,
+                 schema="lipapay", open_demo=True, staff_pin="4826"):
         self.fetch_rate, self.lookups = fetch_rate, {}
         self.demo, self.clock, self.lock = demo, clock, threading.RLock()
-        self.db = sqlite3.connect(db_path, check_same_thread=False, isolation_level=None)
-        self.db.row_factory = sqlite3.Row
+        # open_demo: skip-sign-in shortcuts. Turn off for a server that is reachable from the internet.
+        self.open_demo, self.staff_pin = open_demo, staff_pin
+        self.db = connect(db_path, schema)
         self.db.executescript("""
         CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, phone TEXT UNIQUE NOT NULL, name TEXT NOT NULL,
           email TEXT, salt TEXT, pin TEXT, fails INTEGER DEFAULT 0, locked REAL DEFAULT 0,
@@ -266,9 +269,9 @@ class App(Disputes, Ratings, Kyc, Admin, Account):
         self.add_user("+243999228985", "Frank", "1234", credit=245_000, francs=500_000)
         self.add_user("+243810000001", "A. Kabila", "2580", credit=1_000, francs=20_000)
         self.tell(None, "Welcome to LIPAPay", "Keep your PIN secret. LIPAPay staff will never ask you for it.")
-        self.add_user("+243990000001", "Operations Admin", "4826", role="admin")
-        self.add_user("+243990000002", "City Market", "4826", role="merchant", org="CITY01")
-        self.add_user("+243990000003", "Gombe Outlet", "4826", credit=185_000, role="agent")
+        self.add_user("+243990000001", "Operations Admin", self.staff_pin, role="admin")
+        self.add_user("+243990000002", "City Market", self.staff_pin, role="merchant", org="CITY01")
+        self.add_user("+243990000003", "Gombe Outlet", self.staff_pin, credit=185_000, role="agent")
 
     show = staticmethod(show)
 
@@ -486,6 +489,8 @@ class App(Disputes, Ratings, Kyc, Admin, Account):
         """One-click entry to the seeded accounts. Does not exist outside demo mode."""
         phone = {"customer": "+243999228985", "admin": "+243990000001", "merchant": "+243990000002",
                  "agent": "+243990000003"}.get(b.get("role"))
+        if not self.open_demo:
+            raise ApiError("Skip sign-in is turned off on this server.", 403)
         user = self.demo and phone and self.one("SELECT id FROM users WHERE phone=?", phone)
         if not user:
             raise ApiError("Not found.", 404)
@@ -877,7 +882,14 @@ def make_handler(app):
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 8000))
-    app = App(os.environ.get("LIPA_DB", str(ROOT / "lipapay.db")), demo=os.environ.get("LIPA_DEMO", "1") == "1")
+    online = os.environ.get("DATABASE_URL", "")            # a PostgreSQL address, e.g. from Supabase
+    open_demo = os.environ.get("LIPA_OPEN", "0" if online else "1") == "1"
+    staff_pin = os.environ.get("LIPA_STAFF_PIN") or ("4826" if open_demo else f"{secrets.randbelow(10_000):04d}")
+    app = App(online or os.environ.get("LIPA_DB", str(ROOT / "lipapay.db")), demo=os.environ.get("LIPA_DEMO", "1") == "1",
+              open_demo=open_demo, staff_pin=staff_pin)
+    if not open_demo and not os.environ.get("LIPA_STAFF_PIN"):
+        print(f"Staff PIN (only used when the database is first filled): {staff_pin}")
+    print("Database:", "PostgreSQL" if online else "SQLite file", "· skip sign-in:", "on" if open_demo else "off")
     def keep_rate_fresh():
         while True:
             app.refresh_rate()
