@@ -3,7 +3,7 @@ import {Sheet} from "./wallet.jsx";
 import {Faq, TermsText} from "./legal.jsx";
 import {useEffect, useState} from "react";
 import {Check, Eye, EyeOff, ShieldCheck} from "lucide-react";
-import {api, customerToken, go, offline} from "./lib.js";
+import {api, customerToken, go} from "./lib.js";
 import {t, lang, setLang} from "./i18n.js";
 import {Boxes, Field, Form, Hero, Logo, NetworkIcon} from "./ui.jsx";
 
@@ -66,7 +66,6 @@ export function Login({flash, refresh}) {
         </Form>
         <div className="center"><button className="link" onClick={() => go("signup")}>New here? Create an account</button></div>
         <p className="hint">Demo account: 999 228 985 · PIN 1234</p>
-        {!offline() && <p className="center"><a className="link" href="portal.html">Business &amp; staff portals</a> · <a className="link" href="map.html">All screens</a></p>}
         <p className="legal">By continuing, you agree to our <button type="button" className="link" data-open="terms" onClick={() => setDoc("terms")}>Terms &amp; Privacy Policy</button>. <button type="button" className="link" data-open="help" onClick={() => setDoc("help")}>Need help?</button></p>
         <Docs doc={doc} close={() => setDoc("")} />
       </div>

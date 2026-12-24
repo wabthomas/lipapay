@@ -113,7 +113,7 @@ export function HomePage({me, flow, refresh}) {
       <Brand>
         <div className="tools">
           {!skipSignIn() ? <button className="link" id="out" onClick={async () => { await api("logout", {}).catch(() => {}); customerToken.set(null); go("login") }}><LogOut size={15} /> Sign out</button>
-            : <a className="pill" href={offline() ? "#portal" : "portal.html"}><LayoutGrid size={14} />{t("Portals")}</a>}
+            : offline() ? <a className="pill" href="#portal"><LayoutGrid size={14} />{t("Portals")}</a> : null}
           <BellButton me={me} />
           <button className="me" aria-label="Profile" onClick={() => go("profile")}>{me.photo ? <img src={me.photo} alt="" /> : <User size={19} />}</button>
         </div>

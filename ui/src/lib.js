@@ -1,7 +1,7 @@
 import {useEffect, useRef, useState} from "react";
 
 export const offline = () => Boolean(window.__OFFLINE__);
-export const skipSignIn = () => !new URLSearchParams(location.search).has("signin");
+export const skipSignIn = () => !window.__LOCKED__ && !new URLSearchParams(location.search).has("signin");
 export const usd = c => "$" + (c / 100).toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2});
 export const newKey = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, "0")).join("");
 export const go = page => { location.hash = page };

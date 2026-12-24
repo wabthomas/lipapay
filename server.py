@@ -885,8 +885,10 @@ class App(Care, Disputes, Ratings, Kyc, Admin, Account, Business):
 
 
 # the React front end, built from ui/ into web/
-STATIC = {"/sw.js": ("sw.js", "text/javascript"), "/": ("index.html", "text/html"), "/portal.html": ("index.html", "text/html"), "/map.html": ("map.html", "text/html"),
-          "/assets/app.js": ("assets/app.js", "text/javascript"), "/assets/app.css": ("assets/app.css", "text/css")}
+# the customer app and the administrator page are separate files; both use the same API and database
+STATIC = {"/": ("index.html", "text/html"), "/admin": ("admin.html", "text/html"), "/admin.html": ("admin.html", "text/html"),
+          "/portal.html": ("admin.html", "text/html"), "/map.html": ("map.html", "text/html"), "/sw.js": ("sw.js", "text/javascript"),
+          **{f"/assets/{n}.{e}": (f"assets/{n}.{e}", t) for n in ("app", "admin") for e, t in (("js", "text/javascript"), ("css", "text/css"))}}
 
 
 def make_handler(app):
@@ -924,7 +926,10 @@ def make_handler(app):
             hit = STATIC.get(self.path.split("?")[0])
             if not hit:
                 return self.reply(404, b"Not found", "text/plain")
-            self.reply(200, (ROOT / "web" / hit[0]).read_bytes(), hit[1])
+            body = (ROOT / "web" / hit[0]).read_bytes()
+            if hit[0] in ("index.html", "admin.html") and not app.open_demo:     # tells the page to ask for a sign-in
+                body = body.replace(b"<head>", b"<head>\n<script>window.__LOCKED__=1</script>", 1)
+            self.reply(200, body, hit[1])
 
         def do_POST(self):
             self.api("POST")

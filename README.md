@@ -61,7 +61,7 @@ bank settlement, developer API, editing of fees, rates, staff or settings.
 - Added review, PIN, result and reset-PIN screens.
 
 ## Portals and screen map
-`/portal.html` (admin 990 000 001, merchant 990 000 002, agent 990 000 003, PIN 4826) and `/map.html` (links to all screens).
+`/admin` (admin 990 000 001, merchant 990 000 002, agent 990 000 003, PIN 4826) and `/map.html` (links to all screens).
 Payment requests, invoices and links create a code another demo customer can pay. Agents can do cash in and cash out.
 KYC, dispute and offer tables in the admin portal are sample data.
 
@@ -72,3 +72,15 @@ Sign-in is currently skipped in demo mode; add `?signin=1` to the address to use
 Source is in `ui/` (React 19, Vite, lucide-react icons, Inter bundled). The server serves the build in `web/`.
     cd ui && npm install && npm run build
 Then `python3 build_demo.py` refreshes the offline `demo.html`.
+
+## The app and the administrator page
+
+They are separate files that share one server and one database:
+
+| Address | Files | Who |
+|---|---|---|
+| `/` | `web/index.html`, `web/assets/app.js`, `app.css` | customers |
+| `/admin` | `web/admin.html`, `web/assets/admin.js`, `admin.css` | staff, merchants, agents |
+
+Set `DATABASE_URL` to keep the records in Supabase. Sign-in is then required on both pages.
+After changing anything in `ui/`, run `npm run build` there, then `python3 build_demo.py` for the offline demo.

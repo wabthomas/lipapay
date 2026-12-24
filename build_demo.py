@@ -165,8 +165,8 @@ window.__OFFLINE__ = true;
 
 dump = lambda o: json.dumps(o).replace("</", "<\\/")
 safe = lambda js: js.replace("</script", "<\\/script")
-css = Path("web/assets/app.css").read_text()
-scripts = [MOCK.replace("__ADMIN__", Path("demo_admin.js").read_text()).replace("__ACCOUNT__", Path("demo_account.js").read_text()).replace("__PORTAL__", Path("demo_portal.js").read_text()).replace("__ME__", dump(me)).replace("__DATA__", dump(snapshot)), safe(Path("web/assets/app.js").read_text())]
+css = Path("ui/demo-build/assets/demo.css").read_text()
+scripts = [MOCK.replace("__ADMIN__", Path("demo_admin.js").read_text()).replace("__ACCOUNT__", Path("demo_account.js").read_text()).replace("__PORTAL__", Path("demo_portal.js").read_text()).replace("__ME__", dump(me)).replace("__DATA__", dump(snapshot)), safe(Path("ui/demo-build/assets/demo.js").read_text())]
 Path("demo.html").write_text(
     '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
     f"<title>LIPAPay demo</title><style>{css}</style></head><body><div id=\"root\"></div>"

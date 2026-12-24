@@ -277,13 +277,13 @@ export default function Portal({hash}) {
 
   if (data === null) return null;
   if (data === false) return (
-    <div className="login"><h1>LIPAPay portals</h1><p className="sub">Admin, merchant and agent sign in. Tap one to enter the demo without a PIN.</p>
-      <div className="grid three">{["Admin", "Merchant", "Agent"].map(n => <button key={n} type="button" className="btn alt" onClick={() => enter(n.toLowerCase())}>{n}</button>)}</div>
+    <div className="login"><h1>{skipSignIn() ? "LIPAPay portals" : "LIPAPay Administrator"}</h1><p className="sub">{skipSignIn() ? "Admin, merchant and agent sign in. Tap one to enter the demo without a PIN." : "Staff, merchants and agents sign in with their phone number and PIN."}</p>
+      {skipSignIn() && <div className="grid three">{["Admin", "Merchant", "Agent"].map(n => <button key={n} type="button" className="btn alt" onClick={() => enter(n.toLowerCase())}>{n}</button>)}</div>}
       <Form label="Sign in" onSubmit={async f => { portalToken.set(null); portalToken.set((await call("login", f)).token); setError(""); reload() }}>
         <Field label="Phone number" name="phone" /><Field label="PIN" name="pin" type="password" maxLength={4} />
         <Field label="Password (only if you set one)" name="password" type="password" maxLength={64} required={false} />
       </Form>
-      <div className="error">{error}</div><p className="center"><a className="link" href="./">Customer app</a></p>
+      <div className="error">{error}</div>{skipSignIn() && <p className="center"><a className="link" href="./">Customer app</a></p>}
     </div>
   );
 
