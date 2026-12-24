@@ -49,7 +49,7 @@ class Postgres:
     def __init__(self, url, schema):
         if not re.fullmatch(r"[a-z_][a-z0-9_]*", schema):
             raise ValueError("bad schema name")
-        self.url, self.schema, self.tables = url, schema, {}
+        self.url, self.schema, self.cache = url, schema, None
         self.open()
 
     def open(self):
@@ -119,12 +119,15 @@ class Postgres:
 
     @property
     def numbered(self):
-        """Tables whose id is handed out by the database."""
-        return {r[0] for r in self.pg.execute(
+        """Tables whose id is handed out by the database (looked up once, again after the schema changes)."""
+        if self.cache is None:
+            self.cache = {r[0] for r in self.pg.execute(
             "SELECT table_name FROM information_schema.columns WHERE table_schema=%s AND column_name='id' "
             "AND column_default LIKE 'nextval%%'", (self.schema,))}
+        return self.cache
 
     def executescript(self, script):
+        self.cache = None
         script = re.sub(r"\bid INTEGER PRIMARY KEY\b", "id BIGSERIAL PRIMARY KEY", script)
         script = re.sub(r"\bINTEGER\b", "BIGINT", script)
         self.pg.execute(re.sub(r"\bREAL\b", "DOUBLE PRECISION", script))
