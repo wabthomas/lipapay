@@ -91,9 +91,22 @@ export function SignUp({back, flow}) {
 }
 
 export function Reset({back, flow}) {
+  const [mode, setMode] = useState("code"), [sent, setSent] = useState("");
+  const change = m => { setMode(m); setSent("") };
+  const phone = <Field label="Phone number" name="phone" detect {...phoneProps} />;
   return (
-    <Page back={back} title="Reset your PIN" sub="We’ll send a code to your registered number. Your old PIN is never shown or sent.">
-      <Form label="Send code" onSubmit={async f => { flow.otp = withTimer(await api("reset", f)); go("otp") }}><Field label="Phone number" name="phone" detect {...phoneProps} /></Form>
+    <Page back={back} title="Reset your PIN" sub={mode === "help" ? "Ask support for help. After checking who you are, they email a reset code to the address on your account."
+      : mode === "have" ? "Type your number, then the code support sent to your email." : "We’ll send a code to your registered number. Your old PIN is never shown or sent."}>
+      {mode === "code" && <Form key="code" label="Send code" onSubmit={async f => { flow.otp = withTimer(await api("reset", f)); go("otp") }}>{phone}</Form>}
+      {mode === "help" && <Form key="help" label="Ask support" onSubmit={async f => setSent((await api("reset/help", f)).message)}>{phone}</Form>}
+      {mode === "have" && <Form key="have" label="Continue" onSubmit={async f => { flow.ticket = (await api("otp/verify", f)).ticket; flow.otp = {purpose: "reset"}; go("newpin") }}>
+        {phone}<label htmlFor="code">Code from your email</label><input id="code" name="code" inputMode="numeric" maxLength={6} autoComplete="one-time-code" /></Form>}
+      {sent && <div className="note" role="status" data-help-sent="">{sent}</div>}
+      <div className="center">
+        {mode !== "help" && <p><button type="button" className="link" data-reset="help" onClick={() => change("help")}>Can’t receive the code? Ask support</button></p>}
+        {mode !== "have" && <p><button type="button" className="link" data-reset="have" onClick={() => change("have")}>I have a code from support</button></p>}
+        {mode !== "code" && <p><button type="button" className="link" onClick={() => change("code")}>Send me a new code instead</button></p>}
+      </div>
     </Page>
   );
 }

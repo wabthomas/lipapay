@@ -306,7 +306,7 @@ export default function Portal({hash}) {
           : <><p className="sub">{data.name} · {data.role} · demo data</p><h1>{page}</h1></>}
         {flash && <div className={"note" + (bad ? " bad" : "")} role="status">{flash}</div>}
         {data.role === "admin"
-          ? <AdminPage security={data.security} me={data.name} name={page} data={data.data} pages={data.pages} done={done} blocks={data.pages[page].filter(b => ADMIN_BLOCKS.includes(b.type)).map((b, i) => <Block key={i} b={b} done={done} />)} />
+          ? <AdminPage renderCase={c => <Case key={c.id} c={c} done={done} />} security={data.security} me={data.name} name={page} data={data.data} pages={data.pages} done={done} blocks={data.pages[page].filter(b => ADMIN_BLOCKS.includes(b.type)).map((b, i) => <Block key={i} b={b} done={done} />)} />
           : data.pages[page].map((b, i) => <Block key={i} b={b} done={done} />)}
       </section>
     </div>

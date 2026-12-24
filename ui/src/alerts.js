@@ -20,6 +20,8 @@ export function adminAlerts(data, pages) {
       text: `${c.sender} blocked ${c.amount} sent to ${c.recipient} (${c.ref})`});
   for (const c of items("kyc").filter(c => c.status === "pending"))
     list.push({key: `kyc:${c.id}:${c.date}`, title: "Identity check waiting", page: "KYC verification", text: `${c.name} · ${c.doc}`});
+  for (const r of data.pin_requests || [])
+    list.push({key: `pin:${r.id}`, title: "PIN help request", page: "Customers", text: `${r.name} · ${r.phone}`});
   for (const a of data.asks || [])
     list.push({key: `ask:${a.id}`, title: a.kind === "float" ? "Float request" : "Payout request", page: a.kind === "float" ? "Agents" : "Settlements",
       text: a.kind === "float" ? `${a.name} asks for ${usd(a.amount)}` : `${a.name} asks to be paid out`});

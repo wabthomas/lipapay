@@ -2,16 +2,17 @@ import {useState} from "react";
 import {Download, Search} from "lucide-react";
 import {api, cents, offline, portalToken, usd} from "./lib.js";
 import {acknowledge, adminAlerts, alertPrefs, askPush, push, pushState, setAlertPref} from "./alerts.js";
+import {Agent, Customer, NewAgent} from "./People.jsx";
 import "./admin.css";
 
 const act = (action, body = {}) => api("admin/do", {action, ...body}, portalToken);
-const money = (v, c) => c === "CDF" ? `${v.toLocaleString("en-US")} CDF` : usd(v);
+export const money = (v, c) => c === "CDF" ? `${v.toLocaleString("en-US")} CDF` : usd(v);
 const both = (d, f) => usd(d) + (f ? ` + ${f.toLocaleString("en-US")} CDF` : "");
-const sum = (rows, key = "amount") => both(...["USD", "CDF"].map(c => rows.filter(x => x.currency === c).reduce((s, x) => s + x[key], 0)));
-const when = s => new Date(s * 1000).toLocaleString("en-GB", {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"});
-const words = s => String(s).replace(/_/g, " ");
-const TONE = {refunded: "bad", active: "ok", succeeded: "ok", verified: "ok", answered: "ok", pending: "wait", frozen: "wait", open: "wait", failed: "bad", blocked: "bad", rejected: "bad", suspended: "bad", paused: "bad", closed: "", none: ""};
-const State = ({v}) => <span className={"state " + (TONE[v] || "")}>{words(v)}</span>;
+export const sum = (rows, key = "amount") => both(...["USD", "CDF"].map(c => rows.filter(x => x.currency === c).reduce((s, x) => s + x[key], 0)));
+export const when = s => new Date(s * 1000).toLocaleString("en-GB", {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"});
+export const words = s => String(s).replace(/_/g, " ");
+const TONE = {refunded: "bad", active: "ok", succeeded: "ok", verified: "ok", answered: "ok", pending: "wait", "Not sent": "", frozen: "wait", open: "wait", failed: "bad", blocked: "bad", rejected: "bad", suspended: "bad", paused: "bad", closed: "", none: ""};
+export const State = ({v}) => <span className={"state " + (TONE[v] || "")}>{words(v)}</span>;
 const href = page => "#" + (window.__OFFLINE__ ? "portal/" : "") + encodeURIComponent(page);
 
 // spreadsheet file of exactly the rows on screen; text that a spreadsheet would run as a formula is defused
@@ -23,7 +24,7 @@ function exportCsv(name, columns, rows) {
 }
 
 // searchable, filterable list; a row opens its details and actions underneath
-function Table({name, columns, rows, cells, filters, detail, id = r => r.id ?? r.ref}) {
+export function Table({name, columns, rows, cells, filters, detail, onRow, id = r => r.id ?? r.ref}) {
   const [q, setQ] = useState(""), [filter, setFilter] = useState(0), [open, setOpen] = useState(null), [limit, setLimit] = useState(25);
   const list = rows.filter(r => (!filters || filters[filter][1](r)) && (!q || JSON.stringify(Object.values(r)).toLowerCase().includes(q.toLowerCase()) || cells(r).join(" ").toLowerCase().includes(q.toLowerCase())));
   return (
@@ -37,8 +38,8 @@ function Table({name, columns, rows, cells, filters, detail, id = r => r.id ?? r
         <thead><tr>{columns.map(c => <th key={c}>{c}</th>)}</tr></thead>
         <tbody>
           {list.slice(0, limit).flatMap(r => {
-            const key = id(r), row = <tr key={key} className={detail ? "tap" : ""} data-row={key} tabIndex={detail ? 0 : undefined}
-              onClick={detail && (() => setOpen(open === key ? null : key))} onKeyDown={detail && (e => { if (e.key === "Enter") setOpen(open === key ? null : key) })}>
+            const key = id(r), row = <tr key={key} className={detail || onRow ? "tap" : ""} data-row={key} tabIndex={detail || onRow ? 0 : undefined}
+              onClick={onRow ? () => onRow(r) : detail && (() => setOpen(open === key ? null : key))} onKeyDown={e => { if (e.key === "Enter") onRow ? onRow(r) : detail && setOpen(open === key ? null : key) }}>
               {cells(r).map((c, j) => <td key={j}>{c in TONE ? <State v={c} /> : c}</td>)}</tr>;
             return open === key ? [row, <tr key={key + "-d"} className="detail"><td colSpan={columns.length}><div>{detail(r)}</div></td></tr>] : [row];
           })}
@@ -51,14 +52,14 @@ function Table({name, columns, rows, cells, filters, detail, id = r => r.id ?? r
 }
 
 // a button that asks to be tapped a second time before doing anything serious
-function Act({children, run, danger, confirm, ...rest}) {
+export function Act({children, run, danger, confirm, ...rest}) {
   const [armed, setArmed] = useState(false);
   return <button type="button" className={"mini" + (danger ? " danger" : "") + (armed ? " armed" : "")} {...rest} onBlur={() => setArmed(false)}
     onClick={e => { e.stopPropagation(); if ((danger || confirm) && !armed) return setArmed(true); setArmed(false); run() }}>{armed ? "Tap again to confirm" : children}</button>;
 }
 
 // a small form; fields: [name, label, type, initial, options]
-function Fields({fields, label, onSubmit, name}) {
+export function Fields({fields, label, onSubmit, name}) {
   const initial = () => Object.fromEntries(fields.map(([k, , , v]) => [k, v ?? ""]));
   const [values, setValues] = useState(initial);
   const set = (k, v) => setValues({...values, [k]: v});
@@ -76,8 +77,8 @@ function Fields({fields, label, onSubmit, name}) {
 const Stats = ({items}) => <div className="stats">{items.map(([label, value, page]) => page
   ? <a className="card" key={label} href={href(page)}><span>{label}</span><b>{value}</b></a>
   : <div className="card" key={label}><span>{label}</span><b>{value}</b></div>)}</div>;
-const Card = ({title, children}) => <div className="card">{title && <h3>{title}</h3>}{children}</div>;
-const Info = ({rows}) => <dl className="info">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>;
+export const Card = ({title, children}) => <div className="card">{title && <h3>{title}</h3>}{children}</div>;
+export const Info = ({rows}) => <dl className="info">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>;
 const Bars = ({rows}) => <div className="bars">{rows.map(([label, value, text]) => { const max = Math.max(1, ...rows.map(r => r[1]));
   return <div key={label}><span>{label}</span><i><b style={{width: 100 * value / max + "%"}} /></i><em>{text ?? value}</em></div> })}</div>;
 
@@ -89,14 +90,14 @@ const TxTable = ({rows, name}) => <Table name={name} columns={TX_COLUMNS} rows={
 
 const PROVIDERS = [["airtel", "Airtel Money"], ["orange", "Orange Money"], ["mpesa", "Vodacom M-Pesa"], ["afrimoney", "Afrimoney"]];
 
-function Message({customers, run, one}) {
+export function Message({customers, run, one}) {
   return <Fields name="message" label={one ? "Send to this customer" : "Send message"} onSubmit={v => run("message", {id: one || Number(v.id) || null, title: v.title, body: v.body}, "Message sent.")}
     fields={[...(one ? [] : [["id", "To", "text", "", [["", "All customers"], ...customers.map(c => [c.id, `${c.name} · ${c.phone}`])]]]), ["title", "Title"], ["body", "Message"]]} />;
 }
 
-function Accounts({c, run, noun = "account"}) {
+export function Accounts({c, run, noun = "account"}) {
   return <div className="acts">
-    {c.status !== "active" && <Act data-do="activate" run={() => run("account_status", {id: c.id, status: "active"}, `${c.name}: active.`)}>Reactivate {noun}</Act>}
+    {c.status !== "active" && c.status !== "pending" && <Act data-do="activate" run={() => run("account_status", {id: c.id, status: "active"}, `${c.name}: active.`)}>Reactivate {noun}</Act>}
     {c.status === "active" && <Act data-do="freeze" confirm run={() => run("account_status", {id: c.id, status: "frozen"}, `${c.name}: payments paused.`)}>Freeze payments</Act>}
     {c.status !== "blocked" && <Act data-do="block" danger run={() => run("account_status", {id: c.id, status: "blocked"}, `${c.name}: blocked and signed out.`)}>Block sign-in</Act>}
     {c.locked && <Act data-do="unlock" run={() => run("unlock", {id: c.id}, "PIN lock cleared.")}>Clear PIN lock</Act>}
@@ -180,6 +181,28 @@ function SystemSettings({data, extra, run}) {
   </div>;
 }
 
+function Customers({data, run, extra}) {
+  const [open, setOpen] = useState(null);
+  const chosen = data.customers.find(c => c.id === open), asking = new Set(data.pin_requests.map(r => r.user_id));
+  if (chosen) return <Customer key={chosen.id} c={chosen} run={run} extra={extra} back={() => setOpen(null)} />;
+  return <Table name="customers" rows={data.customers} columns={["Name", "Phone", "Email", "USD", "CDF", "Identity", "Status"]} onRow={c => setOpen(c.id)}
+    cells={c => [asking.has(c.id) ? `${c.name} · needs help` : c.name, c.phone, c.email || "—", usd(c.usd), money(c.cdf, "CDF"), c.kyc, c.status]}
+    filters={[["All", () => true], ["Needs help", c => asking.has(c.id)], ["Active", c => c.status === "active"], ["Frozen", c => c.status === "frozen"], ["Blocked", c => c.status === "blocked"]]} />;
+}
+
+function Agents({data, run}) {
+  const [open, setOpen] = useState(null);
+  const chosen = data.agents.find(a => a.id === open);
+  if (chosen) return <Agent key={chosen.id} a={chosen} data={data} run={run} back={() => setOpen(null)} />;
+  return <>
+    <Stats items={[["Agents", data.agents.length], ["Waiting for validation", data.agents.filter(a => a.status === "pending").length], ["Float held", usd(data.agents.reduce((s, a) => s + a.usd, 0))], ["Cash operations", data.txs.filter(t => t.kind.startsWith("cash")).length]]} />
+    <NewAgent run={run} />
+    <Asks rows={data.asks.filter(a => a.kind === "float")} run={run} />
+    <Table name="agents" rows={data.agents} columns={["Outlet", "Phone", "Float", "Operations", "Status"]} onRow={a => setOpen(a.id)}
+      cells={a => [a.name, a.phone, usd(a.usd), data.txs.filter(t => t.phone === a.phone && t.kind.startsWith("cash")).length, a.status]} />
+  </>;
+}
+
 const PAGES = {
   "Notifications": Notifications,
   "System settings": SystemSettings,
@@ -198,14 +221,7 @@ const PAGES = {
       <Card title="Successful payments, last 7 days"><Bars rows={days} /></Card>
     </>;
   },
-  "Customers": ({data, run}) => <Table name="customers" rows={data.customers} columns={["Name", "Phone", "USD", "CDF", "Identity", "Status"]}
-    cells={c => [c.name, c.phone, usd(c.usd), money(c.cdf, "CDF"), c.kyc, c.status]}
-    filters={[["All", () => true], ["Active", c => c.status === "active"], ["Frozen", c => c.status === "frozen"], ["Blocked", c => c.status === "blocked"]]}
-    detail={c => <>
-      <Info rows={[["Email", c.email || "—"], ["Payments made", data.txs.filter(t => t.phone === c.phone).length], ["Volume", sum(data.txs.filter(t => t.phone === c.phone && t.status === "succeeded"))], ["PIN lock", c.locked ? "Locked" : "No"]]} />
-      <Accounts c={c} run={run} />
-      <Message one={c.id} run={run} />
-    </>} />,
+  "Customers": Customers,
   "Wallet management": ({data, run}) => <>
     <Stats items={[["Held in USD wallets", usd(data.customers.reduce((s, c) => s + c.usd, 0))], ["Held in CDF wallets", money(data.customers.reduce((s, c) => s + c.cdf, 0), "CDF")], ["Frozen wallets", data.customers.filter(c => c.status !== "active").length]]} />
     <Table name="wallets" rows={data.customers} columns={["Customer", "Phone", "USD account", "CDF account", "Status"]} cells={c => [c.name, c.phone, usd(c.usd), money(c.cdf, "CDF"), c.status]}
@@ -224,12 +240,7 @@ const PAGES = {
     detail={m => <><p className="sub">A suspended merchant cannot be paid. Money already owed stays until you settle it.</p>
       <div className="acts"><Act data-do="merchant" danger={m.active} run={() => run("merchant_status", {code: m.code, active: !m.active}, `${m.name}: ${m.active ? "suspended" : "active"}.`)}>{m.active ? "Suspend merchant" : "Reactivate merchant"}</Act>
         <a className="mini" href={href("Settlements")}>Settlements</a></div></>} />,
-  "Agents": ({data, run}) => <><Asks rows={data.asks.filter(a => a.kind === "float")} run={run} /><Table name="agents" rows={data.agents} columns={["Outlet", "Phone", "Float", "Status"]} cells={a => [a.name, a.phone, usd(a.usd), a.status]}
-    detail={a => <>
-      <Fields name="float" label="Add float" fields={[["amount", "Amount in USD", "text"], ["reference", "Cash or bank reference"]]}
-        onSubmit={v => { let amount; try { amount = cents(v.amount) } catch (e) { return run.fail(e.message) } return run("agent_float", {id: a.id, amount, reference: v.reference}, `${usd(amount)} added to ${a.name}.`) }} />
-      <Accounts c={a} run={run} noun="outlet" />
-    </>} /></>,
+  "Agents": Agents,
   "Payment providers": ({data, extra, run}) => <div className="cards">{PROVIDERS.map(([id, name]) => {
     const rows = data.txs.filter(t => t.provider === id), done = rows.filter(t => t.status !== "pending"), ok = rows.filter(t => t.status === "succeeded"), on = !extra.off.includes(id);
     return <Card key={id} title={name}><State v={on ? "active" : "paused"} />
@@ -313,17 +324,20 @@ function Reports({data}) {
   </>;
 }
 
-export default function AdminPage({name, data, pages, done, blocks, security, me}) {
+export default function AdminPage({name, data, pages, done, blocks, security, me, renderCase}) {
   const Page = PAGES[name];
   const attempt = async (work, message) => { try { await work(); done(message); return true } catch (e) { done(e.message, true); return false } };
   const run = (action, body, message) => attempt(() => act(action, body), message);
   run.mine = async (action, body) => {
     try { const r = await api("portal/do", {action, ...body}, portalToken); done(r.message); return true } catch (e) { done(e.message, true); return false }
   };
+  run.ask = async (action, body) => {                       // for actions that answer with something to show
+    try { const out = await act(action, body); done(out.message || "Saved."); return out } catch (e) { done(e.message, true); return null }
+  };
   run.fail = message => { done(message, true); return false };
   run.service = (id, active, label) => attempt(() => api("admin/service", {id, active}, portalToken), `${label}: ${active ? "resumed" : "paused"}.`);
   const all = k => Object.values(pages).flat().find(b => b.type === k)?.items || [];
-  const extra = {pages, security, me, names: Object.keys(pages), kycPending: all("kyc").filter(x => x.status === "pending").length, disputesOpen: all("disputes").filter(x => x.status === "open").length,
+  const extra = {owner: security.owner, renderCase, requests: data.pin_requests, cases: all("disputes"), pages, security, me, names: Object.keys(pages), kycPending: all("kyc").filter(x => x.status === "pending").length, disputesOpen: all("disputes").filter(x => x.status === "open").length,
     off: all("services").filter(s => !s.active).map(s => s.id)};
   return Page ? <Page data={data} run={run} done={done} blocks={blocks} extra={extra} /> : blocks;
 }

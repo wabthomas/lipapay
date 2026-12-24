@@ -67,7 +67,7 @@ function me() {
   return ME;
 }
 const routes = {
-  demo: b => ({token: b.role}), login: b => demoLogin(b), account: b => { const out = (MINE[b.action] || (() => fail("Unknown action.")))(b) || {}; return {...out, me: me()} }, portal: (b, role) => { if (role === "admin") sync(); return SNAPSHOT[role] }, "admin/do": b => { sync(); (ADMIN[b.action] || (() => fail("Unknown action.")))(b); return {} }, logout: () => ({}), me: () => me(), quote,
+  demo: b => ({token: b.role}), login: b => demoLogin(b), account: b => { const out = (MINE[b.action] || (() => fail("Unknown action.")))(b) || {}; return {...out, me: me()} }, portal: (b, role) => { if (role === "admin") sync(); return SNAPSHOT[role] }, "admin/do": b => { sync(); refreshPeople(); return (ADMIN[b.action] || (() => fail("Unknown action.")))(b) || {} }, logout: () => ({}), me: () => me(), quote,
   pay(b) {
     const q = quote(b);
     if (b.pin !== ME.pin) fail("Wrong PIN. The demo PIN is 1234.");
@@ -96,6 +96,7 @@ const routes = {
     Object.assign(ME, b); return ME;
   },
   kyc(b) {
+    ME.kycPhotos = [b.document, b.selfie, b.turned]; ME.kycDoc = {voter: "Voter card", passport: "Passport", licence: "Driving licence"}[b.doc_type];
     ME.kyc = {...ME.kyc, status: "pending", reason: null, at: Date.now() / 1000};
     SNAPSHOT.admin.pages["KYC verification"][0].items = [{id: 1, name: ME.name, phone: ME.phone, date: "now", status: "pending", doc: {voter: "Voter card", passport: "Passport", licence: "Driving licence"}[b.doc_type], photos: [b.document, b.selfie, b.turned]}];
     return {kyc: ME.kyc};

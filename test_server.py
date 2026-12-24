@@ -226,6 +226,55 @@ class T(unittest.TestCase):
         for bad in ({"name": "x"}, {"email": "nope"}, {"photo": "data:text/html;base64,aGk="}):
             self.call("profile", bad, self.token, 400)
 
+    def test_customer_care_and_correction(self):
+        admin = self.call("demo", {"role": "admin"})["token"]
+        do = lambda action, status=200, **kw: self.call("admin/do", {"action": action, **kw}, admin, status)
+        frank = self.app.one("SELECT id FROM users WHERE phone=?", FRANK)["id"]
+        self.call("reset/help", {"phone": "999228985"})
+        self.assertEqual(len(self.call("portal", token=admin)["data"]["pin_requests"]), 1)
+        do("send_reset", 400, id=frank, confirmed=True)                       # no email yet
+        do("customer_update", id=frank, email="frank@example.com", address="12 Avenue Kasa-Vubu, Kinshasa")
+        do("send_reset", 400, id=frank)                                       # identity not checked
+        draft = do("send_reset", id=frank, confirmed=True)["compose"]
+        code = draft["body"].split("code is ")[1][:6]
+        ticket = self.call("otp/verify", {"phone": "999228985", "code": code})["ticket"]
+        self.call("pin", {"ticket": ticket, "pin": "5937", "confirm": "5937"})
+        self.token = self.call("login", {"phone": "999228985", "pin": "5937"})["token"]
+        self.pay(key="history-0001", pin="5937", amount=500)
+        sent = []
+        self.app.mailer = lambda *a: sent.append(a)
+        self.now += 120
+        self.assertNotIn("demo_code", self.call("reset", {"phone": "999228985"}))     # emailed, never shown
+        self.assertNotIn("compose", do("send_statement", id=frank))
+        self.assertEqual([m[0] for m in sent], ["frank@example.com"] * 2)
+        self.app.mailer = None
+        before = self.me()["balance"]
+        tx = self.pay(key="correct-0001", pin="5937")
+        do("correct_tx", 400, ref=tx["ref"], reason="")
+        do("correct_tx", ref=tx["ref"], reason="Sent to the wrong person")
+        do("correct_tx", 400, ref=tx["ref"], reason="Twice is not allowed")
+        self.assertEqual(self.me()["balance"], before)
+        self.assert_ledger_balanced()
+
+    def test_agent_create_validate_and_permissions(self):
+        admin = self.call("demo", {"role": "admin"})["token"]
+        do = lambda action, status=200, **kw: self.call("admin/do", {"action": action, **kw}, admin, status)
+        do("agent_create", name="Limete Outlet", phone="970000009", pin="3579", address="5 Boulevard Lumumba", national_id="CD-99812",
+           rules={"cash_out": False, "max": 5000})
+        token = self.call("login", {"phone": "970000009", "pin": "3579"})["token"]
+        cash = {"direction": "in", "amount": 1000, "phone": "999228985", "pin": "3579", "idempotency_key": "cash-000001"}
+        self.call("agent/cash", cash, token, 403)                             # not validated yet
+        agent = [a for a in self.call("portal", token=admin)["data"]["agents"] if a["status"] == "pending"][0]
+        do("agent_float", id=agent["id"], amount=20000, reference="CASH-1")
+        do("agent_approve", id=agent["id"], confirmed=True)
+        self.call("agent/cash", cash, token)
+        self.call("agent/cash", {**cash, "amount": 6000, "idempotency_key": "cash-000002"}, token, 403)
+        self.call("agent/cash", {**cash, "direction": "out", "pin": "1234", "idempotency_key": "cash-000003"}, token, 403)
+        self.assertNotIn("Cash out", self.call("portal", token=token)["pages"])
+        do("agent_rules", id=agent["id"], rules={"cash_in": False})
+        self.call("agent/cash", {**cash, "idempotency_key": "cash-000004"}, token, 403)
+        self.assert_ledger_balanced()
+
 
 class DailyLimitTest(unittest.TestCase):
     def test_says_when_paying_opens_again(self):

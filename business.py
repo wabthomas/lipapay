@@ -124,6 +124,8 @@ class Business:
 
     def biz_float_request(self, user, b):
         amount = b.get("amount")
+        if not self.rules_of(user)["float"]:
+            raise self.error("Your outlet is not allowed to ask for float.", 403)
         if type(amount) is not int or not 100 <= amount <= 1_000_000:
             raise self.error("Enter an amount from $1 to $10,000.")
         self.add_ask(user, "float", amount, str(b.get("note") or "").strip()[:80])

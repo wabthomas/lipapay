@@ -34,6 +34,11 @@ Tests against PostgreSQL: `LIPA_TEST_PG=postgresql://... python3 -m unittest`
 - **Agent → admin:** asks for float; the admin approves or declines under Agents. Commission can be moved into float.
 - **Merchant / agent → admin:** support messages, answered under Support messages.
 
+## Customer care, agents and email
+- **Customers:** open a customer for ID, photo, contact details, transactions, blocked transfers, PIN help, returning a payment (owner only) and PDF/email transcripts.
+- **Agents:** create, validate, set permissions and a per-operation limit, add float, monitor cash operations and activity.
+- **Email:** set `LIPA_MAIL_USER` (a Gmail address) and `LIPA_MAIL_APP_PASSWORD` (a Google app password, which needs 2-Step Verification) and the server sends reset codes and transcripts itself; reset codes are then no longer shown on screen. Without them the administrator gets a ready draft to open in Gmail and send.
+
 ## What works
 Sign-up with code and PIN, sign-in, PIN reset, wallet balance, LIPA transfers, simulated mobile money,
 merchant, bill and airtime payments, fee review, PIN confirmation, receipts, history, offers, tariffs.

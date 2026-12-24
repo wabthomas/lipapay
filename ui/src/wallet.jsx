@@ -15,6 +15,7 @@ import {BellButton, unread} from "./Inbox.jsx";
 import {FrozenAlert, WrongTransfer, canFreeze, caseState, Left} from "./Disputes.jsx";
 import {detectNetwork, NETWORKS} from "./network.js";
 import {zone} from "./zone.js";
+import {canShare, download, gmailUrl, share, transcript} from "./statement.js";
 import {canVibrate, notify, notifyPrefs, setNotifyPrefs} from "./notify.js";
 
 const PROVIDERS = {lipa: ["LIPA wallet", Wallet], afrimoney: ["Afrimoney", Smartphone], airtel: ["Airtel Money", Smartphone], orange: ["Orange Money", Smartphone], mpesa: ["Vodacom M-Pesa", Smartphone]};
@@ -476,9 +477,10 @@ export function Account({me, refresh}) {
         {[["Phone number", me.phone], ["Account type", t("Prepaid")], ["Country", "DR Congo"]].map(([k, v]) => <Fragment key={k}><dt>{t(k)}</dt><dd>{v}</dd></Fragment>)}
       </dl></div>
       <h3>{t("Edit details")}</h3>
-      <Form label={t("Save changes")} onChange={() => setSaved("")} onSubmit={f => save({name: f.name, email: f.email}, "Changes saved.")}>
+      <Form label={t("Save changes")} onChange={() => setSaved("")} onSubmit={f => save({name: f.name, email: f.email, address: f.address}, "Changes saved.")}>
         <Field label="Full name" name="name" defaultValue={me.name} maxLength={60} autoComplete="name" />
         <Field label="Email address (optional)" name="email" type="email" defaultValue={me.email || ""} autoComplete="email" placeholder="name@example.com" />
+        <Field label="Home address (optional)" name="address" defaultValue={me.address || ""} autoComplete="street-address" placeholder="Street, commune, city" />
       </Form>
       <p className="hint">{t("Your phone number is your verified identity and cannot be changed here.")}</p>
     </>
@@ -508,6 +510,7 @@ export function NotificationSettings() {
 
 export function HistoryPage({me, flow, refresh}) {
   const [query, setQuery] = useState(""), [show, setShow] = useState("all");
+  const who = {name: me.name, phone: me.phone, client_id: me.account?.client_id};
   const items = inUse(me), done = items.filter(x => x.status === "succeeded");
   const total = list => money(list.reduce((s, x) => s + x.amount + x.fee, 0), currency());
   const q = query.trim().toLowerCase();
@@ -525,6 +528,11 @@ export function HistoryPage({me, flow, refresh}) {
           {[["all", "All"], ["in", "Money in"], ["out", "Money out"]].map(([k, n]) => <button key={k} type="button" data-show={k} aria-pressed={show === k} onClick={() => setShow(k)}>{t(n)}</button>)}
         </div>
       </div>
+      {found.length > 0 && <div className="transcripts">
+        <button type="button" className="btn alt" data-do="statement" onClick={() => download(who, found)}>{t("Download statement (PDF)")}</button>
+        {canShare() && <button type="button" className="btn alt" onClick={() => share(who, found)}>{t("Send statement")}</button>}
+        {!canShare() && me.email && <a className="btn alt" target="_blank" rel="noreferrer" href={gmailUrl({to: me.email, subject: "LIPAPay statement", body: transcript(who, found).join("\n")})}>{t("Send by Gmail")}</a>}
+      </div>}
       <TxList items={found} me={me} flow={flow} byDay empty={items.length ? "No transaction matches." : "No transactions yet."} />
     </>
   );

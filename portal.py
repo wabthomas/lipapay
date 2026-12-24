@@ -89,6 +89,8 @@ def asks_table(app, uid, kind, title):
 
 def paused(app, user):
     """A warning at the top of the overview when the account cannot take money."""
+    if user["status"] == "pending":
+        return [note("Waiting for validation", "An administrator must validate this outlet before you can handle cash.")]
     off = user["status"] != "active" or user["role"] == "merchant" and app.merchant_off(user["org"])
     return [note("Account suspended", "An administrator has paused this account. Write to support from the Support page.")] if off else []
 
@@ -235,7 +237,9 @@ def agent(app, user):
     for t in txs:
         custs.setdefault((t["party_name"], t["party"]), []).append(t)
     waiting = app.waiting_ask(user["id"], "float")
-    return {
+    rules = app.rules_of(user)
+    hidden = ([] if rules["cash_in"] else ["Cash in"]) + ([] if rules["cash_out"] else ["Cash out"]) + ([] if rules["float"] else ["Float & liquidity"])
+    pages = {
         "Overview": paused(app, user) + [
             stats(("Available float", usd(float_)), ("Cash in", total_of("cash_in")), ("Cash out", total_of("cash_out")), ("Commission to collect", usd(commission))),
             {"type": "cols", "blocks": [{"type": "actions", "title": "Customer service actions", "items": [{"label": "+ Cash in", "page": "Cash in", "cls": "red"}, {"label": "− Cash out", "page": "Cash out", "cls": "black"}]},
@@ -257,8 +261,13 @@ def agent(app, user):
         "Customers": [table("Customers served", ["Name", "Phone", "Visits"], [[n, p, len(mine)] for (n, p), mine in custs.items()])],
         "Notifications": inbox(app, user["id"]),
         "Support": help_desk(app, user["id"]),
-        "Outlet profile": [table("Outlet", ["Field", "Value"], [["Name", user["name"]], ["Phone", user["phone"]]])],
+        "Outlet profile": [table("Outlet", ["Field", "Value"], [["Name", user["name"]], ["Phone", user["phone"]], ["Address", user["address"] or "—"], ["Limit per operation", usd(rules["max"])]])],
     }
+    for block in pages["Overview"]:                       # no shortcut to a page the outlet may not use
+        for part in block.get("blocks", []):
+            if part["type"] == "actions":
+                part["items"] = [x for x in part["items"] if x["page"] not in hidden]
+    return {name: blocks for name, blocks in pages.items() if name not in hidden}
 
 
 def portal_data(app, user, ApiError):

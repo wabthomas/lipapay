@@ -43,3 +43,12 @@
 .settingsgrid .afields{display:flex;flex-direction:column;align-items:stretch;gap:8px;margin-top:8px}
 .settingsgrid .service span{display:flex;flex-direction:column;gap:2px}.settingsgrid .service small{font-size:11px;opacity:.6}
 @media(max-width:700px){.settingsgrid{grid-template-columns:1fr}}
+/* customer and agent profiles */
+.shell .profilehead{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.shell .profilehead img,.shell .profilehead .avatar{width:56px;height:56px;border-radius:50%;object-fit:cover}
+.shell .profilehead .avatar{display:flex;align-items:center;justify-content:center;background:var(--red);color:#fff;font-size:22px;font-weight:700}
+.shell .profilehead>div{flex:1;min-width:140px}.shell .profilehead h3,.shell .profilehead p{margin:0}
+.shell .urgentcard{border:2px solid var(--red)}
+.shell details summary{cursor:pointer;font-size:13px;font-weight:600;padding:6px 0}.shell details.newagent summary{font-size:14px;color:var(--red)}
+.shell section .check{display:flex;gap:8px;align-items:center;margin:8px 0;font-size:13px;text-transform:none;letter-spacing:normal}.shell section .check input{width:16px;height:16px;margin:0;flex:none;accent-color:var(--red)}
+.shell .draft textarea{box-sizing:border-box;width:100%;padding:10px;border:1px solid #8884;border-radius:10px;font:inherit;font-size:12px;background:transparent;color:inherit}
+.transcripts{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.transcripts .btn{flex:1;min-width:150px;margin:0;font-size:13px;text-align:center;text-decoration:none}

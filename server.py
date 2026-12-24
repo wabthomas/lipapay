@@ -13,6 +13,7 @@ from kyc import Kyc
 from disputes import Disputes, Ratings
 from portal import portal_data
 from account import Account
+from care import Care, gmail_sender
 from business import Business
 from admin import Admin, DEFAULT_FEES
 
@@ -126,7 +127,7 @@ def check_new_pin(pin):
         raise ApiError("Choose a PIN that is not one repeated digit.")
 
 
-class App(Disputes, Ratings, Kyc, Admin, Account, Business):
+class App(Care, Disputes, Ratings, Kyc, Admin, Account, Business):
     error = ApiError
 
     SERVICES = SERVICES
@@ -181,6 +182,8 @@ class App(Disputes, Ratings, Kyc, Admin, Account, Business):
         self.admin_tables()
         self.account_tables()
         self.business_tables()
+        self.care_tables()
+        self.mailer = gmail_sender()
         if seed and demo and not self.one("SELECT 1 FROM users"):
             self._seed()
         elif older and seed and demo:                  # give the demo customers their franc accounts
@@ -378,7 +381,11 @@ class App(Disputes, Ratings, Kyc, Admin, Account, Business):
         self.run("INSERT OR REPLACE INTO otps VALUES(?,?,?,?,0,?,?,NULL)",
                  phone, purpose, sha(phone + code), now + OTP_TTL, now, json.dumps(data or {}))
         out = {"phone": phone, "expires_in": OTP_TTL}
-        if self.demo:                      # no SMS gateway: the code is shown on screen in demo mode only
+        if purpose == "reset" and self.mailer:        # with Gmail set up, reset codes go by email, never on screen
+            user = self.one("SELECT email FROM users WHERE phone=?", phone)
+            if user and user["email"]:
+                out["_mail"] = (user["email"], "Your LIPAPay PIN reset code", f"Your LIPAPay PIN reset code is {code}. It works for a few minutes. If you did not ask for it, ignore this email.")
+        elif self.demo:                      # no SMS gateway: the code is shown on screen in demo mode only
             out["demo_code"] = code
         return out
 
@@ -521,7 +528,7 @@ class App(Disputes, Ratings, Kyc, Admin, Account, Business):
 
     def me(self, user):
         rows = self.run("SELECT * FROM tx WHERE user_id=? ORDER BY id DESC LIMIT 50", user["id"]).fetchall()
-        return {"name": user["name"], "phone": user["phone"], "email": user["email"], "photo": user["photo"],
+        return {"name": user["name"], "phone": user["phone"], "email": user["email"], "address": user["address"], "photo": user["photo"],
                 "balance": self.balance(f"wallet:{user['id']}"), "balance_cdf": self.balance(f"wallet:{user['id']}:CDF"), "cdf_rate": self.rate(), "rate_mode": self.rate_info()["mode"], "rate_updated": self.rate_info()["updated"], "off": self.services_off(), "account": self.account_info(user), "fees": self.fees(), "offers": [o for o in self.offers() if not self.merchant_off(o["merchant"])], "reports": self.reports(user["id"]),
                 "disputes": self.disputes_for(user["id"]), "kyc": self.kyc_status(user["id"]), "messages": self.messages_for(user["id"]), "ratings": self.ratings(user["id"]),
                 "transactions": [{**self.public_tx(t), **({"freeze_until": self.freeze_until(t)} if t["kind"] == "transfer" and (t["status"] == "succeeded" or t["status"] == "pending" and t["provider"] != "lipa") else {})} for t in rows]}
@@ -546,6 +553,11 @@ class App(Disputes, Ratings, Kyc, Admin, Account, Business):
     def update_profile(self, user, b):
         """Change name, email or photo. The phone number is the verified identity, so it is not editable."""
         name = str(b.get("name", user["name"]) or "").strip()
+        if "address" in b:
+            address = str(b.get("address") or "").strip()
+            if len(address) > 160:
+                raise ApiError("Keep the address under 160 characters.")
+            self.run("UPDATE users SET address=? WHERE id=?", address or None, user["id"])
         if name != user["name"] and self.kyc_status(user["id"])["status"] in ("pending", "verified"):
             raise ApiError("Your name is part of your verified identity and cannot be changed here.")
         email = str(b.get("email", user["email"]) or "").strip() or None
@@ -718,12 +730,17 @@ class App(Disputes, Ratings, Kyc, Admin, Account, Business):
         if agent["role"] != "agent":
             raise ApiError("Agents only.", 403)
         if agent["status"] != "active":
-            raise ApiError("This outlet is suspended.", 403)
+            raise ApiError("This outlet is waiting for validation." if agent["status"] == "pending" else "This outlet is suspended.", 403)
         direction, amount, idem = b.get("direction"), b.get("amount"), str(b.get("idempotency_key") or "")
         if direction not in ("in", "out") or not 8 <= len(idem) <= 80:
             raise ApiError("Invalid cash request.")
         if type(amount) is not int or not 100 <= amount <= MAX_PAYMENT:
             raise ApiError("Enter an amount from $1.00 to $1,000.00.")
+        rules = self.rules_of(agent)
+        if not rules["cash_" + direction]:
+            raise ApiError(f"Your outlet is not allowed to do cash {direction}.", 403)
+        if amount > rules["max"]:
+            raise ApiError(f"Your limit per operation is ${rules['max'] / 100:,.2f}.", 403)
         phone = normalize_phone(b.get("phone"))
         customer = self.one("SELECT * FROM users WHERE phone=? AND role='customer'", phone)
         request = sha(json.dumps([direction, phone, amount]))
@@ -752,14 +769,28 @@ class App(Disputes, Ratings, Kyc, Admin, Account, Business):
         self.run("INSERT INTO audit(user_id,action,at) VALUES(?,?,?)", user["id"], action, self.clock())
 
     # ---- routing
+    def stamp(self, at):
+        return time.strftime("%d %b %Y %H:%M", time.gmtime(at + 3600))
+
     def handle(self, method, path, body, token):
+        status, out = self._handle(method, path, body, token)
+        mail = out.pop("_mail", None) if isinstance(out, dict) else None
+        if mail and self.mailer:                  # sent after the database is released
+            try:
+                self.mailer(*mail)
+            except Exception as problem:
+                print("Email failed:", problem, flush=True)
+                return 502, {"error": "The email could not be sent. Check the Gmail settings and try again."}
+        return status, out
+
+    def _handle(self, method, path, body, token):
         fetched = None                            # download before taking the lock, so nobody waits on the network
         if (method, path) == ("POST", "/api/admin/rate") and body.get("mode") == "auto" and self.is_admin(token):
             fetched = self.try_fetch()
         with self.lock:
             public = {"/api/signup": self.signup_start, "/api/reset": self.reset_start, "/api/otp/resend": self.otp_resend,
                       "/api/otp/verify": self.otp_verify, "/api/pin": self.set_pin, "/api/login": self.login,
-                      "/api/demo": self.demo_session}
+                      "/api/demo": self.demo_session, "/api/reset/help": self.reset_help}
             self.db.execute("BEGIN IMMEDIATE")
             try:
                 self.settle()

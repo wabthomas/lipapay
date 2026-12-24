@@ -13,3 +13,7 @@ services:
         sync: false
       - key: LIPA_STAFF_PIN     # 4 digits for the admin, merchant and agent accounts; set before the first start
         sync: false
+      - key: LIPA_MAIL_USER     # optional: the Gmail address that sends reset codes and transcripts
+        sync: false
+      - key: LIPA_MAIL_APP_PASSWORD   # optional: a Google "app password" for that address
+        sync: false

@@ -1,6 +1,7 @@
 """Administrator actions and the records behind the admin screens. Mixed into the app in server.py.
 An account with no `perms` is the owner; other staff may only use the sections they were given."""
 import json
+from kyc import DOCS
 
 DEFAULT_FEES = {"mobile_bp": 150, "mobile_min": 50, "bill_flat": 25, "airtime_bp": 100}   # bp = 1/100 of 1%; amounts in US cents
 FEE_LIMIT = 1000                                   # 10% or $10
@@ -17,13 +18,16 @@ NEEDS = {"customers": ["Customers", "Wallet management", "System messages", "KYC
          "txs": ["Customers", "Transactions", "Transfers & payouts", "Reports & analytics", "Fraud & disputes", "Payment providers"],
          "agents": ["Agents"], "staff": [], "ratings": ["Ratings"], "support": ["Support messages"], "settlements": ["Settlements"],
          "offers": ["Offers & campaigns"], "messages": ["System messages"], "audit": ["Audit logs"], "fees": ["Fees & tariffs"],
-         "asks": ["Agents", "Settlements"]}
+         "asks": ["Agents", "Settlements"], "pin_requests": ["Customers"]}
 ACTIONS = {"account_status": ("Customers", "Agents", "Wallet management"), "unlock": ("Customers",), "message": ("Customers", "System messages"),
            "support_reply": ("Support messages",), "support_status": ("Support messages",), "kyc_revoke": ("KYC verification",),
            "merchant_status": ("Merchants",), "settle": ("Settlements",), "agent_float": ("Agents",), "fees": ("Fees & tariffs",),
            "offer_save": ("Offers & campaigns",), "offer_toggle": ("Offers & campaigns",), "offer_delete": ("Offers & campaigns",),
            "services_all": ("Payment services",), "staff_add": (),
-           "ask_decide": ("Agents", "Settlements")}
+           "ask_decide": ("Agents", "Settlements"),
+           "send_reset": ("Customers",), "close_request": ("Customers",), "remove_password": ("Customers",), "signout_customer": ("Customers",),
+           "customer_update": ("Customers",), "customer_photos": ("Customers", "KYC verification"), "send_statement": ("Customers", "Transactions"),
+           "correct_tx": (), "agent_create": ("Agents",), "agent_approve": ("Agents",), "agent_rules": ("Agents",)}
 
 
 class Admin:
@@ -75,9 +79,26 @@ class Admin:
         people = q("SELECT u.*, k.status kyc FROM users u LEFT JOIN kyc k ON k.user_id=u.id ORDER BY u.id")
         person = lambda u: {"id": u["id"], "name": u["name"], "phone": u["phone"], "status": u["status"], "locked": u["locked"] > now,
                             "usd": self.balance(f"wallet:{u['id']}"), "cdf": self.balance(f"wallet:{u['id']}:CDF")}
+        docs = {r["user_id"]: r for r in q("SELECT user_id, doc_type, document IS NOT NULL has FROM kyc")}
+        seen = {r["user_id"]: r for r in q("SELECT user_id, MAX(seen) seen, COUNT(*) n FROM sessions WHERE expires>=? GROUP BY user_id", now)}
+
+        def customer(u):
+            info, doc = self.account_info(u), docs.get(u["id"])
+            return {**person(u), "email": u["email"], "kyc": u["kyc"] or "none", "address": u["address"], "photo": u["photo"],
+                    "client_id": info["client_id"], "since": info["since"], "password": info["password"], "twofa": info["twofa"],
+                    "linked": [x["phone"] for x in info["linked"]], "devices": seen.get(u["id"], {}).get("n", 0), "seen": seen.get(u["id"], {}).get("seen"),
+                    "doc": DOCS.get(doc["doc_type"]) if doc else None, "has_photos": bool(doc and doc["has"]),
+                    "history": q("SELECT ref, created, kind, provider, party_name party, amount, fee, currency, status FROM tx WHERE user_id=? ORDER BY id DESC LIMIT 60", u["id"])}
+
+        def agent(u):
+            return {**person(u), "address": u["address"], "national_id": u["national_id"], "since": u["created"], "rules": self.rules_of(u),
+                    "commission": self.balance(f"commission:{u['id']}"), "devices": seen.get(u["id"], {}).get("n", 0), "seen": seen.get(u["id"], {}).get("seen"),
+                    "activity": q("SELECT at, action FROM audit WHERE user_id=? ORDER BY id DESC LIMIT 15", u["id"])}
+
         data = {
-            "customers": [{**person(u), "email": u["email"], "kyc": u["kyc"] or "none"} for u in people if u["role"] == "customer"],
-            "agents": [person(u) for u in people if u["role"] == "agent"],
+            "customers": [customer(u) for u in people if u["role"] == "customer"],
+            "agents": [agent(u) for u in people if u["role"] == "agent"],
+            "pin_requests": q("SELECT p.id, p.user_id, p.created at, u.name, u.phone FROM pin_requests p JOIN users u ON u.id=p.user_id WHERE p.status='open' ORDER BY p.id"),
             "staff": [{**person(u), "role": u["role"], "perms": self.perms_of(u)} for u in people if u["role"] != "customer"],
             "merchants": [{"code": c, "name": n, "active": not self.merchant_off(c), "usd": self.balance(f"merchant:{c}"),
                            "cdf": self.balance(f"merchant:{c}:CDF")} for c, n in self.MERCHANTS.items()],
@@ -105,8 +126,7 @@ class Admin:
         if action not in ACTIONS:
             raise self.error("Unknown action.")
         self.require_admin(admin, *ACTIONS[action])
-        getattr(self, "do_" + action)(admin, b)
-        return {}
+        return getattr(self, "do_" + action)(admin, b) or {}
 
     def _text(self, b, key, low, high, label):
         value = str(b.get(key) or "").strip()

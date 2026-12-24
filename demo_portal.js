@@ -108,7 +108,7 @@ const BIZ = {
     return moneyText(t.amount, t.currency) + " refunded to the customer.";
   },
   cancel_request(b) { const r = requests[b.code]; if (!r || r.tx_ref) fail("This code was already paid or cancelled."); r.tx_ref = "cancelled"; return "Cancelled. That code can no longer be paid." },
-  float_request(b) { if (!(b.amount >= 100 && b.amount <= 1000000)) fail("Enter an amount from $1 to $10,000."); ask(outlet, "float", b.amount, b.note); audit(outlet.name + " asked for float"); return "Request sent to the administrator." },
+  float_request(b) { if (!rulesOf(outlet).float) fail("Your outlet is not allowed to ask for float."); if (!(b.amount >= 100 && b.amount <= 1000000)) fail("Enter an amount from $1 to $10,000."); ask(outlet, "float", b.amount, b.note); audit(outlet.name + " asked for float"); return "Request sent to the administrator." },
   withdraw_commission() { if (commission <= 0) fail("You have no commission to move yet."); const moved = commission; outlet.usd += moved; commission = 0; audit("Moved commission to float"); return usdText(moved) + " added to your float." },
   support(b, who) { const message = String(b.message || "").trim(); if (message.length < 10 || message.length > 500) fail("Describe what happened in 10 to 500 characters.");
     D.support.unshift({id: Date.now() + Math.random(), at: now(), name: who.name, phone: who.phone, topic: who === shop ? "merchant" : "agent", ref: "", message, status: "open", reply: null}); return "Message sent. The reply will appear here." },
@@ -138,9 +138,10 @@ const ADMIN_ME = {
 };
 routes.portal = (b, role) => {
   sync();
+  if (role === "admin") refreshPeople();
   if (role === "admin") return {...SNAPSHOT.admin, security: {password: Boolean(ADMIN_LOGIN.password), sessions: 1, phone: "+243990000001", owner: true}};
   const who = role === "merchant" ? shop : outlet;
-  return {name: who.name, role, pages: role === "merchant" ? merchantPages() : agentPages()};
+  return {name: who.name, role, pages: role === "merchant" ? merchantPages() : allowed(agentPages())};
 };
 routes["portal/do"] = (b, role) => {
   sync();
@@ -158,6 +159,9 @@ routes.request = (b, role) => {
 };
 routes["agent/cash"] = (b, role) => {
   if (role !== "agent") fail("Agents only.");
+  const rules = rulesOf(outlet);
+  if (!rules["cash_" + b.direction]) fail(`Your outlet is not allowed to do cash ${b.direction}.`);
+  if (b.amount > rules.max) fail(`Your limit per operation is ${usdText(rules.max)}.`);
   if (outlet.status !== "active") fail("This outlet is suspended.");
   if (!(b.amount >= 100 && b.amount <= 100000)) fail("Enter an amount from $1.00 to $1,000.00.");
   sync();
@@ -177,3 +181,74 @@ routes["agent/cash"] = (b, role) => {
   audit(`Cash ${b.direction} ${usdText(b.amount)} for ${number}`);
   return t;
 };
+
+// The offline demo's copy of care.py: customer help, corrections, transcripts and agents.
+ME.account.client_id = ME.account.client_id || "LP1007919";
+D.pin_requests = D.pin_requests || [];
+const otps = {};
+const RULES = {cash_in: true, cash_out: true, float: true, max: 100000};
+const rulesOf = a => ({...RULES, ...(a.rules || {})});
+const cleanRules = r => { const max = r?.max ?? RULES.max; if (!(Number.isInteger(max) && max >= 100 && max <= RULES.max)) fail("The limit per operation must be from $1 to $1,000.");
+  return {cash_in: r.cash_in !== false, cash_out: r.cash_out !== false, float: r.float !== false, max} };
+const customerOf = id => D.customers.find(c => c.id === id) || fail("Unknown account.");
+const agentOf = id => D.agents.find(a => a.id === id) || fail("Unknown account.");
+const checked = b => { if (b.confirmed !== true) fail("Check the person's identity first, then tick the box.") };
+const draft = (to, subject, body) => ({compose: {to, subject, body}, message: "Email draft ready. Open it in Gmail and press Send."});
+const closeHelp = id => D.pin_requests = D.pin_requests.filter(r => r.user_id !== id);
+Object.assign(ADMIN, {
+  send_reset(b) { const c = customerOf(b.id); checked(b); if (!c.email) fail("This customer has no email address. Add it first.");
+    const code = String(Math.floor(100000 + Math.random() * 900000)); otps[c.phone] = {code, until: Date.now() + 1800000}; closeHelp(c.id); audit("Sent a PIN reset code to " + c.name);
+    return draft(c.email, "Your LIPAPay PIN reset code", `Hello ${c.name},\n\nYour LIPAPay PIN reset code is ${code}. It works for 30 minutes.\n\nOpen LIPAPay, choose Sign in, then Forgot PIN, then "I have a code". Enter your number and this code.\n\nIf you did not ask for this, do not use the code and contact support.`) },
+  close_request(b) { closeHelp(b.id); audit("Dismissed a PIN help request from " + customerOf(b.id).name) },
+  remove_password(b) { const c = customerOf(b.id); checked(b); c.password = c.twofa = false; if (b.id === FRANK) { ME.secret = null; ME.account.password = ME.account.twofa = false } audit("Removed the password of " + c.name) },
+  signout_customer(b) { const c = customerOf(b.id); c.devices = 0; audit("Signed out all devices of " + c.name) },
+  customer_update(b) { const c = customerOf(b.id), email = String(b.email || "").trim(), address = String(b.address || "").trim();
+    if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) fail("That email address does not look right."); if (address.length > 160) fail("Keep the address under 160 characters.");
+    Object.assign(c, {email, address}); if (b.id === FRANK) Object.assign(ME, {email, address}); audit("Updated the contact details of " + c.name); return {message: "Details saved."} },
+  customer_photos(b) { const c = customerOf(b.id); if (b.id !== FRANK || !ME.kycPhotos) fail("This customer has not sent identity photos."); audit("Viewed identity photos of " + c.name); return {photos: ME.kycPhotos, message: "Identity photos opened. This is recorded."} },
+  send_statement(b) { const c = customerOf(b.id); if (!c.email) fail("This customer has no email address. Add it first.");
+    const rows = c.history.filter(t => !b.ref || t.ref === b.ref).slice(0, 30); if (!rows.length) fail("There are no transactions to send.");
+    audit("Sent a transcript to " + c.name);
+    return draft(c.email, `LIPAPay transcript ${b.ref || ""}`.trim(), `Hello ${c.name},\n\nYour LIPAPay transaction ${b.ref ? "record" : "statement"} (demo, no real money):\n\n` + rows.map(t => `${when(t.created)}  ${t.ref}  ${t.kind.replace("_", " ")}  ${t.party}  ${moneyText(t.amount, t.currency)}  ${t.status}`).join("\n")) },
+  correct_tx(b) {
+    const mine = ME.transactions.find(t => t.ref === b.ref), owner = D.customers.find(c => c.history.some(t => t.ref === b.ref)), t = mine || owner?.history.find(x => x.ref === b.ref);
+    if (!t || t.status !== "succeeded" || !["transfer", "merchant", "request", "bill", "airtime"].includes(t.kind)) fail("Only a payment that went through can be returned.");
+    const c = (ME.disputes || []).find(x => x.ref === t.ref); if (c?.status === "open") fail("This transfer is blocked. Decide it in its case instead."); if (c?.status === "refunded") fail("This transfer was already refunded.");
+    const reason = text(b, "reason", 5, 200, "Reason"), key = t.currency === "CDF" ? "cdf" : "usd", back = t.amount + (t.fee || 0);
+    const external = !["merchant", "request"].includes(t.kind) && !(t.kind === "transfer" && t.provider === "lipa");
+    if (external && b.operator_returned !== true) fail("Confirm that the operator or biller has returned the money first.");
+    if (t.kind === "merchant") { const m = merchant(t.party); if (m[key] < t.amount) fail("The receiver no longer holds enough money to return this payment."); m[key] -= t.amount }
+    else if (!external && t.kind === "transfer") { const other = D.customers.find(x => x.id !== FRANK); other[key] = Math.max(0, other[key] - t.amount) }   // the demo does not credit receivers
+    t.status = "refunded"; const row = D.txs.find(x => x.ref === t.ref); if (row) row.status = "refunded";
+    const refund = {kind: "refund", provider: "lipa", party: t.party, party_name: t.party_name || t.party, amount: back, fee: 0, currency: t.currency, ref: "LP-DEMO" + (ME.transactions.length + 1), created: now(), status: "succeeded"};
+    if (mine) { ME[wallet(t.currency)] += back; ME.transactions.unshift({...refund, balance_after: ME[wallet(t.currency)]}); notify("Payment returned", `${moneyText(back, t.currency)} from ${t.ref} is back in your account. ${reason}`, FRANK) }
+    else { owner[key] += back; owner.history.unshift(refund) }
+    audit(`Returned payment ${t.ref}: ${reason}`); return {message: `${moneyText(back, t.currency)} returned to the sender.`};
+  },
+  agent_create(b) { const name = text(b, "name", 2, 60, "Outlet name"), address = text(b, "address", 5, 160, "Address"), national_id = text(b, "national_id", 4, 40, "National ID number");
+    if (!/^\d{4}$/.test(b.pin) || new Set(b.pin).size === 1) fail("PIN must be 4 digits, not all the same."); const number = phone(b.phone), rules = cleanRules(b.rules);
+    if ([...D.staff, ...D.customers, ...D.agents].some(u => u.phone === number)) fail("This number already has an account.");
+    D.agents.push({id: Date.now(), name, phone: number, status: "pending", usd: 0, cdf: 0, locked: false, address, national_id, since: now(), rules, commission: 0, devices: 0, seen: null, activity: [{at: now(), action: "Outlet created"}]});
+    audit(`Created agent ${name}, waiting for validation`); return {message: `${name} created. Validate the agent before they can handle cash.`} },
+  agent_approve(b) { const a = agentOf(b.id); checked(b); if (a.status !== "pending") fail("This agent is not waiting for validation."); a.status = "active"; a.activity.unshift({at: now(), action: "Validated by the administrator"}); audit("Validated agent " + a.name); return {message: `${a.name} is validated and can now work.`} },
+  agent_rules(b) { const a = agentOf(b.id); a.rules = cleanRules(b.rules); a.activity.unshift({at: now(), action: "Permissions changed"}); audit("Changed permissions of agent " + a.name); return {message: `Permissions saved for ${a.name}.`} },
+});
+// the profile screens' records, refreshed from what the demo has done
+const refreshPeople = () => {
+  Object.assign(D.customers[0], {address: ME.address || D.customers[0].address || "", photo: ME.photo || null, password: ME.account.password, twofa: ME.account.twofa,
+    linked: ME.account.linked.map(x => x.phone), devices: D.customers[0].devices ?? 1, doc: ME.kycDoc || null, has_photos: Boolean(ME.kycPhotos),
+    history: ME.transactions.map(t => ({ref: t.ref, created: t.created, kind: t.kind, provider: t.provider, party: t.party_name, amount: t.amount, fee: t.fee || 0, currency: t.currency, status: t.status}))});
+  Object.assign(outlet, {commission, rules: rulesOf(outlet), activity: D.audit.filter(x => x.name === outlet.name || x.action.includes(outlet.name)).slice(0, 15).map(x => ({at: x.at, action: x.action}))});
+};
+routes["reset/help"] = b => { const number = phone(b.phone); sync(); const c = D.customers.find(x => x.phone === number);
+  if (c && !D.pin_requests.some(r => r.user_id === c.id)) D.pin_requests.push({id: Date.now(), user_id: c.id, name: c.name, phone: c.phone, at: now()});
+  return {message: "If this number has an account, support has your request. They will send a code to your email address after checking who you are."} };
+let resetting = null;
+routes["otp/verify"] = b => { const number = phone(b.phone), o = otps[number]; if (!o || Date.now() > o.until) fail("That code has expired. Request a new one."); if (String(b.code) !== o.code) fail("Incorrect code. Check it and try again.");
+  delete otps[number]; resetting = number; return {ticket: "demo-reset", purpose: "reset"} };
+routes.pin = b => { if (b.ticket !== "demo-reset" || !resetting) fail("Verification expired. Start again."); four(b.pin); if (b.pin !== b.confirm) fail("The two PINs do not match.");
+  if (resetting === ME.phone) ME.pin = b.pin; resetting = null; return {token: "customer"} };
+function allowed(pages) {
+  const r = rulesOf(outlet), hidden = [!r.cash_in && "Cash in", !r.cash_out && "Cash out", !r.float && "Float & liquidity"];
+  return Object.fromEntries(Object.entries(pages).filter(([name]) => !hidden.includes(name)));
+}
