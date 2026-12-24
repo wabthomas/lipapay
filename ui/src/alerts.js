@@ -16,7 +16,7 @@ export function adminAlerts(data, pages) {
   const items = type => Object.values(pages).flat().find(b => b.type === type)?.items || [];
   const list = [];
   for (const c of items("disputes").filter(c => c.status === "open"))
-    list.push({key: `blocked:${c.id}:${c.ref}`, urgent: true, title: "Blocked transaction", page: "Fraud & disputes",
+    list.push({key: `blocked:${c.id}:${c.ref}`, caseId: c.id, urgent: true, title: "Blocked transaction", page: "Fraud & disputes",
       text: `${c.sender} blocked ${c.amount} sent to ${c.recipient} (${c.ref})`});
   for (const c of items("kyc").filter(c => c.status === "pending"))
     list.push({key: `kyc:${c.id}:${c.date}`, title: "Identity check waiting", page: "KYC verification", text: `${c.name} · ${c.doc}`});

@@ -33,7 +33,7 @@
 @keyframes alarmflash{0%{background:#d71920;border-color:#ffd23f}50%{background:#1c1b20;border-color:#d71920}}
 .alarm>div{flex:1;min-width:180px}.alarm b{font-size:18px}.alarm p{margin:4px 0 0;font-size:13px}
 .alarm .alarmbtns{flex:none;display:flex;gap:8px}
-.shell .alarm button{width:auto;min-height:0;margin:0;padding:10px 16px;border:0;border-radius:22px;background:#fff;color:#b00f16;font:700 13px inherit;font-family:inherit;cursor:pointer;box-shadow:none}
+.shell .alarm button{width:auto;min-height:0;margin:0;padding:10px 16px;border:0;border-radius:22px;background:#fff;color:#b00f16;font-family:inherit;font-weight:700;font-size:13px;cursor:pointer;box-shadow:none}
 .shell .alarm button.quiet{background:transparent;color:#fff;border:1px solid #fff8}
 .shell aside .navbadge{margin-left:auto;font-style:normal;font-size:11px;font-weight:700;min-width:19px;text-align:center;border-radius:10px;padding:1px 5px;background:#d71920;color:#fff}
 .shell aside a[aria-current=page] .navbadge{background:#fff;color:#d71920}
@@ -52,3 +52,46 @@
 .shell section .check{display:flex;gap:8px;align-items:center;margin:8px 0;font-size:13px;text-transform:none;letter-spacing:normal}.shell section .check input{width:16px;height:16px;margin:0;flex:none;accent-color:var(--red)}
 .shell .draft textarea{box-sizing:border-box;width:100%;padding:10px;border:1px solid #8884;border-radius:10px;font:inherit;font-size:12px;background:transparent;color:inherit}
 .transcripts{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.transcripts .btn{flex:1;min-width:150px;margin:0;font-size:13px;text-align:center;text-decoration:none}
+/* case desk */
+.deskback{position:fixed;inset:0;z-index:900;background:#000a;display:flex;justify-content:center;align-items:flex-start;overflow:auto;padding:16px}
+.desk{width:min(640px,100%);margin:auto;background:var(--card,#fff);color:inherit;border-radius:20px;padding:0 18px 18px;box-shadow:0 30px 80px #0008;border-top:6px solid #d71920;font-size:13px}
+.desk header{display:flex;gap:12px;align-items:center;padding:14px 0;border-bottom:1px solid #8883;color:#d71920}.desk header div{flex:1;display:flex;flex-direction:column}.desk header b{font-size:17px}.desk header span{opacity:.7;font-size:12px}
+.desk h4{margin:16px 0 8px;font-size:13px}.desk p{margin:8px 0}
+.shell .desk header button{width:34px;height:34px;min-height:0;margin:0;padding:0;border:0;border-radius:50%;background:#8882;color:inherit;cursor:pointer;box-shadow:none;display:flex;align-items:center;justify-content:center}
+.desknext{padding:10px 12px;border-radius:12px;background:#d719201a}.deskpractice{padding:8px 12px;border-radius:12px;border:1px dashed #b8860b;color:#9a6b00}.deskfact{opacity:.75}
+.deskpeople{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}.deskperson{display:flex;flex-direction:column;gap:2px;padding:12px;border:1px solid #8883;border-radius:14px}.deskperson small,.deskperson span{opacity:.65}
+.deskbtns{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.shell .desk .deskbtn{display:inline-flex;align-items:center;gap:6px;width:auto;min-height:0;margin:0;padding:8px 13px;border:1px solid #8885;border-radius:20px;background:transparent;color:inherit;font-family:inherit;font-weight:600;font-size:12px;text-decoration:none;cursor:pointer;box-shadow:none}
+.shell .desk .deskbtn.solid{background:#d71920;border-color:#d71920;color:#fff}.shell .desk .deskbtn:disabled{opacity:.5;cursor:default}
+.shell .desk textarea,.shell .desk .desknote{box-sizing:border-box;width:100%;height:auto;margin:6px 0 0;padding:10px;border:1px solid #8885;border-radius:12px;font:inherit;font-size:13px;background:transparent;color:inherit}
+.shell .desk .check{display:flex;gap:8px;align-items:center;margin:8px 0;font-size:13px;text-transform:none;letter-spacing:normal}.shell .desk .check input{width:16px;height:16px;margin:0;flex:none;accent-color:#d71920}
+.deskresult{display:flex;gap:8px;align-items:center;padding:12px;border-radius:12px;background:#168a4722;color:#168a47;font-weight:600}.deskerror{color:#d71920;font-weight:600}
+.shell a.alertrow.urgent{cursor:pointer}
+/* team */
+.shell .teamhead{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.shell .teamhead>div{flex:1;min-width:160px}.shell .teamhead h3,.shell .teamhead p{margin:0}
+.shell .face{display:flex;align-items:center;justify-content:center;flex:none;width:42px;height:42px;border-radius:50%;background:linear-gradient(135deg,#d71920,#7d0d11);color:#fff;font-weight:700;font-size:14px}
+.shell .pill{padding:4px 10px;border-radius:20px;font-size:11px;font-weight:700}.shell .pill.on{background:#168a4720;color:#168a47}.shell .pill.off{background:#d7192020;color:#d71920}
+.shell .teambar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
+.shell .members{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;margin-bottom:12px}
+.shell section button.member{display:flex;flex-direction:column;align-items:stretch;gap:9px;width:100%;min-height:0;margin:0;text-align:left;cursor:pointer;color:inherit;font-family:inherit;border:1px solid #8882;text-transform:none}
+.shell section button.member:hover{border-color:#d71920}
+.member .top{display:flex;gap:10px;align-items:center}.member .who{flex:1;min-width:0;display:flex;flex-direction:column}.member small{font-size:11px;opacity:.65;font-weight:400}
+.member .role{align-self:flex-start;padding:3px 10px;border-radius:20px;background:#8881;font-size:11px;font-weight:700}
+.member .meter{display:block;height:5px;border-radius:3px;background:#8882;overflow:hidden}.member .meter i{display:block;height:100%;background:#d71920}
+.member .dot{width:10px;height:10px;border-radius:50%;background:#168a47}.member .dot.off{background:#d71920}
+.shell section .rolepick{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin:10px 0}
+.shell section .rolepick button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;min-height:0;margin:0;padding:10px 12px;border:1px solid #8884;border-radius:12px;background:transparent;color:inherit;font-family:inherit;font-weight:600;font-size:12px;text-align:left;cursor:pointer;box-shadow:none;text-transform:none}
+.shell section .rolepick button[aria-pressed=true]{border-color:#d71920;background:#d7192014}.rolepick small{font-weight:400;opacity:.6}
+.permgroups{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}.permgroups fieldset{margin:0;padding:12px;border:1px solid #8883;border-radius:14px;min-width:0}
+.permgroups legend{float:left;width:100%;display:grid;grid-template-columns:1fr auto;padding:0 0 8px;border-bottom:1px solid #8882}.permgroups legend small{grid-row:2;font-size:11px;opacity:.6}
+.shell section .permgroups legend button{grid-column:2;grid-row:1/3;align-self:center;width:auto;min-height:0;margin:0;padding:3px 9px;border:0;background:none;color:#d71920;font-family:inherit;font-weight:600;font-size:11px;cursor:pointer;box-shadow:none}
+.shell section .permgroups label{clear:both;display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0;padding:7px 0;font-size:13px;text-transform:none;letter-spacing:normal}
+.shell section .permgroups input{appearance:none;flex:none;width:34px;height:20px;margin:0;padding:0;border:0;border-radius:10px;background:radial-gradient(circle at 10px 10px,#fff 7px,transparent 8px) #8886;cursor:pointer}
+.shell section .permgroups input:checked{background:radial-gradient(circle at 24px 10px,#fff 7px,transparent 8px) #d71920}
+.shell .jobtitle{display:block;max-width:280px;margin:0 0 4px;font-size:11px;text-transform:none;letter-spacing:normal}.shell .jobtitle input{box-sizing:border-box;width:100%;height:36px;margin:4px 0 0;padding:0 10px;border:1px solid #8884;border-radius:10px;font:inherit;font-size:13px;background:transparent;color:inherit}
+.savebar{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px;font-size:12px;flex-wrap:wrap}.shell section .savebar .mini:disabled{opacity:.45;cursor:default}
+.timeline{list-style:none;margin:0;padding:0}.timeline li{display:flex;justify-content:space-between;gap:12px;padding:7px 0 7px 12px;border-left:2px solid #d71920;font-size:13px}.timeline small{opacity:.6;white-space:nowrap}
+.matrix th,.matrix td{text-align:center;white-space:nowrap}.matrix th:first-child,.matrix td:first-child{text-align:left}.matrix tr.group th{text-align:left;opacity:.6;font-size:11px}.matrix svg{color:#168a47}
+.shell section button.member,.shell section button.member span{text-align:left}.shell section .member .dot{opacity:1;flex:none}.member .who b{font-size:14px}
+.shell section .rolepick button b{font-size:12px}.shell section .rolepick button small{font-size:11px}
+html[data-theme=dark] #app .desk{background:#1f1f24;color:#ececf0}

@@ -226,6 +226,22 @@ class T(unittest.TestCase):
         for bad in ({"name": "x"}, {"email": "nope"}, {"photo": "data:text/html;base64,aGk="}):
             self.call("profile", bad, self.token, 400)
 
+    def test_team_management(self):
+        admin = self.call("demo", {"role": "admin"})["token"]
+        do = lambda action, status=200, token=None, **kw: self.call("admin/do", {"action": action, **kw}, token or admin, status)
+        do("staff_add", name="Sara Support", phone="970000009", pin="1357", title="Support lead", perms=["Customers"])
+        token = self.call("login", {"phone": "970000009", "pin": "1357"})["token"]
+        sara = [s for s in self.call("portal", token=admin)["data"]["staff"] if s["name"] == "Sara Support"][0]
+        self.assertEqual((sara["title"], sara["devices"]), ("Support lead", 1))
+        do("staff_update", 403, token, id=sara["id"], perms=["Agents"])           # staff cannot manage the team
+        do("staff_update", id=sara["id"], perms=["Agents"], title="Field officer")
+        self.assertIn("Agents", self.call("portal", token=token)["pages"])
+        do("staff_pin", id=sara["id"], pin="2468")
+        self.call("portal", token=token, status=401)
+        self.call("login", {"phone": "970000009", "pin": "2468"})
+        owner = [s for s in self.call("portal", token=admin)["data"]["staff"] if s["role"] == "admin" and s["perms"] is None][0]
+        do("staff_update", 400, id=owner["id"], perms=["Agents"])
+
     def test_customer_care_and_correction(self):
         admin = self.call("demo", {"role": "admin"})["token"]
         do = lambda action, status=200, **kw: self.call("admin/do", {"action": action, **kw}, admin, status)

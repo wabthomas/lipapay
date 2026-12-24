@@ -1,3 +1,4 @@
+import CaseDesk from "./CaseDesk.jsx";
 import {QrSvg} from "./QrCard.jsx";
 import {useEffect, useRef, useState} from "react";
 import {Bell, ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, Banknote, BarChart3, Building2, Code, Coins, DollarSign, FileText, Headphones, IdCard, LayoutDashboard, Link2, LogOut,
@@ -251,6 +252,8 @@ export default function Portal({hash}) {
   const [bad, setBad] = useState(false);
   const [data, setData] = useState(null), [flash, setFlash] = useState(""), [error, setError] = useState(""), [version, setVersion] = useState(0);
   const reload = () => setVersion(v => v + 1);
+  const [desk, setDesk] = useState(null);           // the blocked transaction open in the case desk
+  useEffect(() => { const open = e => setDesk(e.detail); addEventListener("lipa-open-case", open); return () => removeEventListener("lipa-open-case", open) }, []);
   const enter = async role => { portalToken.set(null); portalToken.set((await call("demo", {role})).token); if (offline()) location.hash = "portal"; else history.replaceState(null, "", location.pathname + location.search); setData(null); setFlash(""); reload() };
   useEffect(() => {
     let live = true;
@@ -286,12 +289,16 @@ export default function Portal({hash}) {
 
   const done = (message, failed) => { setFlash(message); setBad(Boolean(failed)); document.querySelector(".shell")?.scrollIntoView(); reload() };
   const alerts = data.role === "admin" ? adminAlerts(data.data, data.pages) : [];
+  const disputes = data.role === "admin" ? Object.values(data.pages).flat().find(b => b.type === "disputes")?.items || [] : [];
   const badge = n => alerts.filter(a => n === "Notifications" || a.page === n).length;
   const names = Object.keys(data.pages), wanted = hash.startsWith(prefix()) ? hash.slice(prefix().length) : "";
   const page = names.includes(wanted) ? wanted : names[0];
   return (
     <div className="shell">
-      {data.role === "admin" && <Alarm alerts={alerts} onReview={() => { location.hash = link("Fraud & disputes").slice(1) }} />}
+      {data.role === "admin" && <Alarm alerts={alerts} onReview={setDesk} />}
+      {data.role === "admin" && desk && <CaseDesk key={desk} practice={desk === "test"} item={disputes.find(c => c.id === desk)} customers={data.data.customers}
+        owner={data.security.owner} canMessage={data.data.perms === null || data.data.perms.some(p => p === "Customers" || p === "System messages")}
+        canFreeze={data.data.perms === null || data.data.perms.includes("Customers")} close={() => setDesk(null)} changed={reload} />}
       <aside><Logo />
         {names.map(n => { const Icon = ICONS[n] || FileText; return <a key={n} href={link(n)} aria-current={n === page ? "page" : undefined} onClick={() => setFlash("")}><Icon size={17} />{n}{badge(n) > 0 && <i className="navbadge">{badge(n)}</i>}</a> })}
         <div className="sep" />

@@ -3,6 +3,7 @@ import {Download, Search} from "lucide-react";
 import {api, cents, offline, portalToken, usd} from "./lib.js";
 import {acknowledge, adminAlerts, alertPrefs, askPush, push, pushState, setAlertPref} from "./alerts.js";
 import {Agent, Customer, NewAgent} from "./People.jsx";
+import Staff from "./Staff.jsx";
 import "./admin.css";
 
 const act = (action, body = {}) => api("admin/do", {action, ...body}, portalToken);
@@ -118,7 +119,7 @@ function Notifications({data, extra}) {
   const list = adminAlerts(data, extra.pages);
   return <>
     <Card title={list.length ? `${list.length} waiting for you` : "Nothing is waiting for you"}>
-      {list.map(a => <a key={a.key} className={"alertrow" + (a.urgent ? " urgent" : "")} href={href(a.page)} onClick={() => acknowledge([a.key])}><b>{a.title}</b><span>{a.text}</span></a>)}
+      {list.map(a => <a key={a.key} className={"alertrow" + (a.urgent ? " urgent" : "")} href={href(a.page)} onClick={e => { acknowledge([a.key]); if (a.caseId) { e.preventDefault(); dispatchEvent(new CustomEvent("lipa-open-case", {detail: a.caseId})) } }}><b>{a.title}</b><span>{a.text}</span></a>)}
     </Card>
     <Table name="activity" id={a => a.at + a.action} rows={data.audit} columns={["Date", "Who", "Activity"]} cells={a => [when(a.at), a.name, a.action]} />
   </>;
@@ -285,13 +286,7 @@ const PAGES = {
     detail={s => <><p className="quote">“{s.message}”</p><p className="sub">{s.phone}{s.ref ? ` · ${s.ref}` : ""}</p>{s.reply && <p className="quote reply">{s.reply}</p>}
       <Fields name="reply" label="Send reply" fields={[["reply", "Reply (arrives in the customer's notifications)"]]} onSubmit={v => run("support_reply", {id: s.id, reply: v.reply}, "Reply sent.")} />
       <div className="acts"><Act data-do="close" run={() => run("support_status", {id: s.id, status: s.status === "closed" ? "open" : "closed"}, "Updated.")}>{s.status === "closed" ? "Reopen" : "Close"}</Act></div></>} />,
-  "Staff & permissions": ({data, run}) => <>
-    <AddStaff sections={data.sections} run={run} />
-    <Table name="staff" rows={data.staff} columns={["Name", "Phone", "Role", "Access", "Status"]}
-      cells={s => [s.name, s.phone, s.role === "admin" ? (s.perms ? "staff" : "owner") : s.role, s.role !== "admin" ? "Own portal" : s.perms ? `${s.perms.length} section${s.perms.length > 1 ? "s" : ""}` : "Everything", s.status]}
-      detail={s => s.role === "admin" && !s.perms ? <p className="sub">The owner account cannot be changed. Only the owner can decide refunds.</p>
-        : <>{s.perms && <p className="sub">{s.perms.join(", ")}</p>}<Accounts c={s} run={run} /></>} />
-  </>,
+  "Staff & permissions": Staff,
   "Audit logs": ({data}) => <Table name="audit" id={a => a.at + a.action} rows={data.audit} columns={["Date", "Who", "Action"]} cells={a => [when(a.at), a.name, a.action]} />,
   "System messages": ({data, run}) => <>
     <Card title="Send a message"><Message customers={data.customers} run={run} /></Card>
@@ -300,15 +295,6 @@ const PAGES = {
   "Payment services": ({blocks, run}) => <><div className="acts"><Act data-do="pause-all" danger run={() => run("services_all", {active: false}, "All services paused.")}>Pause all services</Act>
     <Act data-do="resume-all" run={() => run("services_all", {active: true}, "All services resumed.")}>Resume all</Act></div>{blocks}</>,
 };
-
-function AddStaff({sections, run}) {
-  const [chosen, setChosen] = useState([]);
-  return <Card title="Add a staff member">
-    <div className="perms">{sections.map(s => <label key={s}><input type="checkbox" checked={chosen.includes(s)} onChange={() => setChosen(chosen.includes(s) ? chosen.filter(x => x !== s) : [...chosen, s])} />{s}</label>)}</div>
-    <Fields name="staff" label="Create account" fields={[["name", "Full name"], ["phone", "Mobile number"], ["pin", "Temporary 4-digit PIN", "password"]]}
-      onSubmit={async v => { const ok = await run("staff_add", {...v, perms: chosen}, `${v.name} can now sign in.`); if (ok) setChosen([]); return ok }} />
-  </Card>;
-}
 
 function Reports({data}) {
   const [days, setDays] = useState(30);

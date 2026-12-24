@@ -1,6 +1,7 @@
 """Administrator actions and the records behind the admin screens. Mixed into the app in server.py.
 An account with no `perms` is the owner; other staff may only use the sections they were given."""
 import json
+import secrets
 from kyc import DOCS
 
 DEFAULT_FEES = {"mobile_bp": 150, "mobile_min": 50, "bill_flat": 25, "airtime_bp": 100}   # bp = 1/100 of 1%; amounts in US cents
@@ -23,7 +24,7 @@ ACTIONS = {"account_status": ("Customers", "Agents", "Wallet management"), "unlo
            "support_reply": ("Support messages",), "support_status": ("Support messages",), "kyc_revoke": ("KYC verification",),
            "merchant_status": ("Merchants",), "settle": ("Settlements",), "agent_float": ("Agents",), "fees": ("Fees & tariffs",),
            "offer_save": ("Offers & campaigns",), "offer_toggle": ("Offers & campaigns",), "offer_delete": ("Offers & campaigns",),
-           "services_all": ("Payment services",), "staff_add": (),
+           "services_all": ("Payment services",), "staff_add": (), "staff_update": (), "staff_pin": (), "staff_signout": (),
            "ask_decide": ("Agents", "Settlements"),
            "send_reset": ("Customers",), "close_request": ("Customers",), "remove_password": ("Customers",), "signout_customer": ("Customers",),
            "customer_update": ("Customers",), "customer_photos": ("Customers", "KYC verification"), "send_statement": ("Customers", "Transactions"),
@@ -99,7 +100,10 @@ class Admin:
             "customers": [customer(u) for u in people if u["role"] == "customer"],
             "agents": [agent(u) for u in people if u["role"] == "agent"],
             "pin_requests": q("SELECT p.id, p.user_id, p.created at, u.name, u.phone FROM pin_requests p JOIN users u ON u.id=p.user_id WHERE p.status='open' ORDER BY p.id"),
-            "staff": [{**person(u), "role": u["role"], "perms": self.perms_of(u)} for u in people if u["role"] != "customer"],
+            "staff": [{**person(u), "role": u["role"], "perms": self.perms_of(u), "title": u["title"],
+                       "devices": seen.get(u["id"], {}).get("n", 0), "seen": seen.get(u["id"], {}).get("seen"),
+                       "activity": q("SELECT at, action FROM audit WHERE user_id=? ORDER BY id DESC LIMIT 10", u["id"]) if u["role"] == "admin" else []}
+                      for u in people if u["role"] != "customer"],
             "merchants": [{"code": c, "name": n, "active": not self.merchant_off(c), "usd": self.balance(f"merchant:{c}"),
                            "cdf": self.balance(f"merchant:{c}:CDF")} for c, n in self.MERCHANTS.items()],
             "txs": q("SELECT t.ref, t.created, u.name customer, u.phone, t.party_name party, t.party account, t.kind, t.provider, t.amount, "
@@ -275,14 +279,43 @@ class Admin:
                   "You can use all services again." if active else "We have paused payments for now.")
         self.log(admin, "Resumed all services" if active else "Paused all services")
 
+    def _sections(self, b):
+        perms = b.get("perms")
+        if not isinstance(perms, list) or not perms or not set(perms) <= set(SECTIONS):
+            raise self.error("Choose at least one section.")
+        return json.dumps(perms)
+
+    def _member(self, b):
+        """A staff account other than the owner's."""
+        user = self._account(b, ("admin",))
+        if user["perms"] is None:
+            raise self.error("The owner account cannot be changed.")
+        return user
+
     def do_staff_add(self, admin, b):
         name, pin = self._text(b, "name", 2, 60, "Name"), str(b.get("pin") or "")
         self.check_pin_format(pin)
-        phone, perms = self.phone_of(b.get("phone")), b.get("perms")
-        if not isinstance(perms, list) or not perms or not set(perms) <= set(SECTIONS):
-            raise self.error("Choose at least one section.")
+        phone, perms = self.phone_of(b.get("phone")), self._sections(b)
         if self.one("SELECT 1 FROM users WHERE phone=?", phone):
             raise self.error("This number already has an account.")
         uid = self.add_user(phone, name, pin, role="admin")
-        self.run("UPDATE users SET perms=? WHERE id=?", json.dumps(perms), uid)
+        self.run("UPDATE users SET perms=?, title=? WHERE id=?", perms, str(b.get("title") or "").strip()[:40] or None, uid)
         self.log(admin, f"Added staff account: {name}")
+
+    def do_staff_update(self, admin, b):
+        user, perms = self._member(b), self._sections(b)
+        self.run("UPDATE users SET perms=?, title=? WHERE id=?", perms, str(b.get("title") or "").strip()[:40] or None, user["id"])
+        self.log(admin, f"Changed the access of {user['name']}")
+
+    def do_staff_pin(self, admin, b):
+        user, pin = self._member(b), str(b.get("pin") or "")
+        self.check_pin_format(pin)
+        salt = secrets.token_hex(16)
+        self.run("UPDATE users SET salt=?, pin=?, password=NULL, password_salt=NULL, fails=0, locked=0 WHERE id=?", salt, self.hash_secret(pin, salt), user["id"])
+        self.run("DELETE FROM sessions WHERE user_id=?", user["id"])
+        self.log(admin, f"Set a new PIN for {user['name']}")
+
+    def do_staff_signout(self, admin, b):
+        user = self._member(b)
+        self.run("DELETE FROM sessions WHERE user_id=?", user["id"])
+        self.log(admin, f"Signed out {user['name']}")

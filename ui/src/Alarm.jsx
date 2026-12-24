@@ -2,7 +2,7 @@ import {useEffect, useState} from "react";
 import {ShieldAlert} from "lucide-react";
 import {acknowledge, acknowledged, push, siren} from "./alerts.js";
 
-const TEST = {key: "test", title: "Blocked transaction", text: "This is a test of the alarm. Nothing was blocked."};
+const TEST = {key: "test", caseId: "test", title: "Blocked transaction", text: "Practice alarm: a sender blocked $20.00. Tap Review now to practise solving it."};
 const pushed = new Set();
 
 /** A flashing warning over every admin screen while a blocked transaction has not been looked at. */
@@ -42,7 +42,7 @@ export default function Alarm({alerts, onReview}) {
       <div><b id="alarmtitle">{urgent.length > 1 ? `${urgent.length} blocked transactions` : urgent[0].title}</b>
         {urgent.slice(0, 3).map(a => <p key={a.key}>{a.text}</p>)}</div>
       <div className="alarmbtns">
-        <button type="button" data-alarm="review" onClick={() => { const real = urgent[0] !== TEST; close(); if (real) onReview() }}>Review now</button>
+        <button type="button" data-alarm="review" onClick={() => { const first = urgent[0]; close(); onReview(first.caseId) }}>Review now</button>
         <button type="button" className="quiet" data-alarm="silence" onClick={close}>Silence</button>
       </div>
     </div>

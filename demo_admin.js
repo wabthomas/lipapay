@@ -23,6 +23,8 @@ function sync() {
   for (const r of [...(ME.reports || [])].reverse()) if (!D.support.some(s => s.id === r.id)) D.support.unshift({...r, at: r.created, name: ME.name, phone: ME.phone, status: "open", reply: null});
   if (ME.ratings?.mine) D.ratings = [{at: now(), name: ME.name, ...ME.ratings.mine}, ...D.ratings.filter(r => r.name !== ME.name)];
 }
+const member = id => { const u = account(id); return u.role === "admin" && u.perms ? u : fail("The owner account cannot be changed.") };
+const newPin = p => { if (!/^\d{4}$/.test(p) || new Set(p).size === 1) fail("PIN must be 4 digits, not all the same.") };
 const ADMIN = {
   account_status(b) {
     const u = account(b.id); if (u.role === "admin" && !u.perms) fail("The owner account cannot be changed.");
@@ -48,7 +50,10 @@ const ADMIN = {
   offer_toggle(b) { D.offers.find(x => x.id === b.id).active = b.active ? 1 : 0; publish(); audit(b.active ? "Offer published" : "Offer paused") },
   offer_delete(b) { D.offers = D.offers.filter(x => x.id !== b.id); publish(); audit("Offer deleted") },
   services_all(b) { for (const s of block("Payment services", "services").items) setOff(s.id, b.active); notify(b.active ? "Payments are available again" : "Payments are paused", b.active ? "You can use all services again." : "We have paused payments for now."); audit(b.active ? "Resumed all services" : "Paused all services") },
-  staff_add(b) { const name = text(b, "name", 2, 60, "Name"); if (!/^\d{4}$/.test(b.pin) || new Set(b.pin).size === 1) fail("PIN must be 4 digits, not all the same."); const number = phone(b.phone);
+  staff_add(b) { const name = text(b, "name", 2, 60, "Name"); newPin(b.pin); const number = phone(b.phone);
     if (!b.perms?.length) fail("Choose at least one section."); if ([...D.staff, ...D.customers].some(u => u.phone === number)) fail("This number already has an account.");
-    D.staff.push({id: Date.now(), name, phone: number, role: "admin", perms: b.perms, status: "active", usd: 0, cdf: 0, locked: false}); audit("Added staff account: " + name) },
+    D.staff.push({id: Date.now(), name, phone: number, role: "admin", perms: b.perms, title: String(b.title || "").trim().slice(0, 40), status: "active", usd: 0, cdf: 0, locked: false, devices: 0, seen: null, activity: []}); audit("Added staff account: " + name) },
+  staff_update(b) { const u = member(b.id); if (!b.perms?.length) fail("Choose at least one section."); Object.assign(u, {perms: b.perms, title: String(b.title || "").trim().slice(0, 40)}); audit("Changed the access of " + u.name) },
+  staff_pin(b) { const u = member(b.id); newPin(b.pin); u.devices = 0; audit("Set a new PIN for " + u.name) },
+  staff_signout(b) { const u = member(b.id); u.devices = 0; audit("Signed out " + u.name) },
 };

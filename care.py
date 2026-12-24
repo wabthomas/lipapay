@@ -35,7 +35,7 @@ class Care:
         CREATE TABLE IF NOT EXISTS pin_requests(id INTEGER PRIMARY KEY, user_id INTEGER, status TEXT, created REAL, closed REAL);
         """)
         have = [c["name"] for c in self.db.execute("PRAGMA table_info(users)")]
-        for column in ("address", "national_id", "agent_rules"):
+        for column in ("address", "national_id", "agent_rules", "title"):
             if column not in have:
                 self.db.execute(f"ALTER TABLE users ADD COLUMN {column} TEXT")
 
