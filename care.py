@@ -139,8 +139,12 @@ class Care:
         if not user["email"]:
             raise self.error("This customer has no email address. Add it first.")
         ref = str(b.get("ref") or "")
-        rows = self.run("SELECT * FROM tx WHERE user_id=?" + (" AND ref=?" if ref else "") + " ORDER BY id DESC LIMIT 30",
-                        *((user["id"], ref) if ref else (user["id"],))).fetchall()
+        try:
+            since, until = float(b.get("from") or 0), float(b.get("to") or 1e12)
+        except (TypeError, ValueError):
+            raise self.error("Those dates are not valid.")
+        rows = self.run("SELECT * FROM tx WHERE user_id=? AND created>=? AND created<=?" + (" AND ref=?" if ref else "") + " ORDER BY id DESC LIMIT 200",
+                        *((user["id"], since, until, ref) if ref else (user["id"], since, until))).fetchall()
         if not rows:
             raise self.error("There are no transactions to send.")
         lines = "\n".join(f"{self.stamp(t['created'])}  {t['ref']}  {t['kind'].replace('_', ' ')}  {t['party_name']}  "

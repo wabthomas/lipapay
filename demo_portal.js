@@ -92,7 +92,7 @@ const ask = (who, kind, amount, text) => { if (waiting(who, kind)) fail("You alr
   D.asks.push({id: Date.now() + Math.random(), user_id: who.id, name: who.name, code: who === shop ? CODE : null, kind, amount, note: String(text || "").trim().slice(0, 80), status: "pending", reply: null, at: now()}) };
 const closeAsks = (who, kind, status, reply) => D.asks.filter(a => a.user_id === who.id && a.kind === kind && a.status === "pending").forEach(a => Object.assign(a, {status, reply}));
 const BIZ = {
-  settle_request(b) { if (store.usd <= 0 && store.cdf <= 0) fail("There is nothing to settle yet."); ask(shop, "settle", store.usd, b.note); audit("City Market asked for a settlement"); return "Settlement requested. You will be notified when it is paid." },
+  settle_request(b) { if (store.usd <= 0 && store.cdf <= 0) fail("There is nothing to settle yet."); ask(shop, "settle", store.usd, b.note); audit("Asked for a settlement", {...shop, role: "merchant"}); return "Settlement requested. You will be notified when it is paid." },
   refund(b) {
     const t = payments().find(p => p.ref === b.ref);
     if (!t || t.status !== "succeeded") fail("This payment cannot be refunded.");
@@ -104,12 +104,12 @@ const BIZ = {
     if (paid) paid.status = "refunded";
     ME[wallet(t.currency)] += t.amount;
     ME.transactions.unshift({kind: "refund", provider: "lipa", party: shop.phone, party_name: shop.name, amount: t.amount, fee: 0, currency: t.currency, ref: "LP-DEMO" + (ME.transactions.length + 1), created: now(), status: "succeeded", balance_after: ME[wallet(t.currency)]});
-    notify("Payment refunded", `${shop.name} returned ${moneyText(t.amount, t.currency)} to you.`, FRANK); audit("Refunded " + t.ref);
+    notify("Payment refunded", `${shop.name} returned ${moneyText(t.amount, t.currency)} to you.`, FRANK); audit("Refunded " + t.ref, {...shop, role: "merchant"});
     return moneyText(t.amount, t.currency) + " refunded to the customer.";
   },
   cancel_request(b) { const r = requests[b.code]; if (!r || r.tx_ref) fail("This code was already paid or cancelled."); r.tx_ref = "cancelled"; return "Cancelled. That code can no longer be paid." },
-  float_request(b) { if (!rulesOf(outlet).float) fail("Your outlet is not allowed to ask for float."); if (!(b.amount >= 100 && b.amount <= 1000000)) fail("Enter an amount from $1 to $10,000."); ask(outlet, "float", b.amount, b.note); audit(outlet.name + " asked for float"); return "Request sent to the administrator." },
-  withdraw_commission() { if (commission <= 0) fail("You have no commission to move yet."); const moved = commission; outlet.usd += moved; commission = 0; audit("Moved commission to float"); return usdText(moved) + " added to your float." },
+  float_request(b) { if (!rulesOf(outlet).float) fail("Your outlet is not allowed to ask for float."); if (!(b.amount >= 100 && b.amount <= 1000000)) fail("Enter an amount from $1 to $10,000."); ask(outlet, "float", b.amount, b.note); audit("Asked for float", {...outlet, role: "agent"}); return "Request sent to the administrator." },
+  withdraw_commission() { if (commission <= 0) fail("You have no commission to move yet."); const moved = commission; outlet.usd += moved; commission = 0; audit("Moved commission to float", {...outlet, role: "agent"}); return usdText(moved) + " added to your float." },
   support(b, who) { const message = String(b.message || "").trim(); if (message.length < 10 || message.length > 500) fail("Describe what happened in 10 to 500 characters.");
     D.support.unshift({id: Date.now() + Math.random(), at: now(), name: who.name, phone: who.phone, topic: who === shop ? "merchant" : "agent", ref: "", message, status: "open", reply: null}); return "Message sent. The reply will appear here." },
 };
@@ -178,7 +178,7 @@ routes["agent/cash"] = (b, role) => {
   CASH.unshift(t);
   D.txs.unshift({ref, created: t.created, customer: outlet.name, phone: outlet.phone, party: name, account: number, kind, provider: "agent", amount: b.amount, fee: 0, currency: "USD", status: "succeeded"});
   notify(into ? "Cash added" : "Cash withdrawn", `${usdText(b.amount)} ${into ? "was added to" : "was taken from"} your wallet at ${outlet.name}.`, customer.id);
-  audit(`Cash ${b.direction} ${usdText(b.amount)} for ${number}`);
+  audit(`Cash ${b.direction} ${usdText(b.amount)} for ${number}`, {...outlet, role: "agent"});
   return t;
 };
 
@@ -207,7 +207,7 @@ Object.assign(ADMIN, {
     Object.assign(c, {email, address}); if (b.id === FRANK) Object.assign(ME, {email, address}); audit("Updated the contact details of " + c.name); return {message: "Details saved."} },
   customer_photos(b) { const c = customerOf(b.id); if (b.id !== FRANK || !ME.kycPhotos) fail("This customer has not sent identity photos."); audit("Viewed identity photos of " + c.name); return {photos: ME.kycPhotos, message: "Identity photos opened. This is recorded."} },
   send_statement(b) { const c = customerOf(b.id); if (!c.email) fail("This customer has no email address. Add it first.");
-    const rows = c.history.filter(t => !b.ref || t.ref === b.ref).slice(0, 30); if (!rows.length) fail("There are no transactions to send.");
+    const rows = c.history.filter(t => (!b.ref || t.ref === b.ref) && t.created >= (b.from || 0) && t.created <= (b.to || 1e12)).slice(0, 200); if (!rows.length) fail("There are no transactions to send.");
     audit("Sent a transcript to " + c.name);
     return draft(c.email, `LIPAPay transcript ${b.ref || ""}`.trim(), `Hello ${c.name},\n\nYour LIPAPay transaction ${b.ref ? "record" : "statement"} (demo, no real money):\n\n` + rows.map(t => `${when(t.created)}  ${t.ref}  ${t.kind.replace("_", " ")}  ${t.party}  ${moneyText(t.amount, t.currency)}  ${t.status}`).join("\n")) },
   correct_tx(b) {

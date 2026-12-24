@@ -115,7 +115,7 @@ class Admin:
             "settlements": q("SELECT * FROM settlements ORDER BY id DESC LIMIT 100"),
             "offers": self.offers(False),
             "messages": q("SELECT m.id, m.created at, m.title, m.body, u.name AS to_name FROM messages m LEFT JOIN users u ON u.id=m.user_id ORDER BY m.id DESC LIMIT 100"),
-            "audit": q("SELECT a.at, u.name, a.action FROM audit a JOIN users u ON u.id=a.user_id ORDER BY a.id DESC LIMIT 300"),
+            "audit": q("SELECT a.id, a.at, u.name, u.phone, u.role, u.title, u.status, a.action FROM audit a JOIN users u ON u.id=a.user_id ORDER BY a.id DESC LIMIT 1000"),
             "fees": self.fees(),
             "asks": q("SELECT a.id, a.kind, a.amount, a.note, a.created at, u.name, u.id user_id, u.org code FROM asks a "
                       "JOIN users u ON u.id=a.user_id WHERE a.status='pending' ORDER BY a.id"),

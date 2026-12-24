@@ -13,6 +13,8 @@ for i, (kind, provider, party, amount) in enumerate([("transfer", "mpesa", "+243
     body = {"kind": kind, "provider": provider, "party": party, "amount": amount, "idempotency_key": f"sample-{i:04d}", "pin": "1234"}
     body["total"] = app.handle("POST", "/api/quote", body, tok)[1]["total"]
     assert app.handle("POST", "/api/pay", body, tok)[0] == 200
+for number in ("+243990000001", "+243990000002", "+243990000003"):
+    app.log(app.one("SELECT * FROM users WHERE phone=?", number), "Signed in")
 snapshot = {r: app.handle("GET", "/api/portal", {}, app.demo_session({"role": r})["token"])[1] for r in ("admin", "merchant", "agent")}
 app.run("DELETE FROM kyc")
 me = app.handle("GET", "/api/me", {}, tok)[1]

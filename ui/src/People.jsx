@@ -1,9 +1,9 @@
 // One customer or one agent in full: who they are, what they did, and what the administrator can do about it.
 import {useState} from "react";
-import {ArrowLeft, Download, Mail, Share2} from "lucide-react";
+import {ArrowLeft, Copy, Download, Eye, Mail, Share2, X} from "lucide-react";
 import {cents, usd} from "./lib.js";
 import {Accounts, Act, Card, Fields, Info, Message, State, Table, money, sum, when, words} from "./Admin.jsx";
-import {canShare, download, gmailUrl, mailtoUrl, share} from "./statement.js";
+import {canShare, download, gmailUrl, mailtoUrl, share, totals} from "./statement.js";
 
 const seen = s => s ? when(s) : "Not signed in";
 const Head = ({who, sub, back}) => <div className="card profilehead">
@@ -14,14 +14,58 @@ const Head = ({who, sub, back}) => <div className="card profilehead">
 </div>;
 
 function Draft({draft, close}) {
-  return <div className="card draft" data-draft=""><h3>Email ready to send</h3>
-    <p className="sub">To: {draft.to}<br />Subject: {draft.subject}</p>
-    <textarea readOnly rows={8} value={draft.body} aria-label="Email text" />
+  const [copied, setCopied] = useState("");
+  const copy = () => { const text = `To: ${draft.to}\nSubject: ${draft.subject}\n\n${draft.body}`;
+    const by_hand = () => setCopied("Select the text above and copy it.");
+    navigator.clipboard ? navigator.clipboard.writeText(text).then(() => setCopied("Copied."), by_hand) : by_hand() };
+  return <div className="deskback" onClick={e => e.target === e.currentTarget && close()}><div className="desk draft" role="dialog" aria-label="Email ready to send" data-draft="">
+    <header><Mail size={22} /><div><b>Email ready to send</b><span>To {draft.to}</span></div><button type="button" aria-label="Close" onClick={close}><X size={16} /></button></header>
+    <p><b>{draft.subject}</b></p>
+    <textarea readOnly rows={10} value={draft.body} aria-label="Email text" />
     <div className="acts">
       <a className="mini solid" data-do="gmail" href={gmailUrl(draft)} target="_blank" rel="noreferrer"><Mail size={14} />Open in Gmail</a>
-      <a className="mini" href={mailtoUrl(draft)}>Other mail app</a>
+      <a className="mini" href={mailtoUrl(draft)} target="_blank" rel="noreferrer">Other mail app</a>
+      <button type="button" className="mini" data-do="copy-email" onClick={copy}><Copy size={14} />Copy text</button>
       <button type="button" className="mini" onClick={close}>Done</button>
     </div>
+    <p className="sub" role="status">{copied || "The message is not sent until you press Send in your mail app."}</p>
+  </div></div>;
+}
+
+const day = 86400, PERIODS = [["all", "All time"], ["7", "Last 7 days"], ["30", "Last 30 days"], ["custom", "Choose dates"]];
+function Statement({c, ask}) {
+  const [period, setPeriod] = useState("all"), [from, setFrom] = useState(""), [to, setTo] = useState(""), [only, setOnly] = useState(false), [note, setNote] = useState(""), [preview, setPreview] = useState(false);
+  const range = period === "all" ? {} : period === "custom" ? {from: from ? Date.parse(from + "T00:00") / 1000 : 0, to: to ? Date.parse(to + "T23:59:59") / 1000 : 1e12}
+    : {from: Math.floor(Date.now() / 1000 - period * day)};
+  const inRange = c.history.filter(t => t.created >= (range.from || 0) && t.created <= (range.to || 1e12));
+  const rows = only ? inRange.filter(t => t.status === "succeeded") : inRange;
+  const label = period === "custom" ? `${from || "start"} to ${to || "today"}` : PERIODS.find(p => p[0] === period)[1];
+  const sums = totals(rows), none = !rows.length;
+  const save = async () => { try { await download(c, rows, label); setNote(window.self !== window.top ? "PDF sent to your downloads. If none appears, this preview blocks downloads: open the page directly in your browser." : "PDF saved to your downloads.") }
+    catch { setNote("The PDF could not be saved here. Open the page in your browser and try again.") } };
+  return <div className="card statement" data-statement="">
+    <div className="stmthead"><div><h3>Account statement</h3><p className="sub">Choose a period, check it, then download or email it.</p></div>
+      <div className="stmtchips" role="group" aria-label="Period">{PERIODS.map(([k, l]) => <button key={k} type="button" data-period={k} aria-pressed={period === k} onClick={() => { setPeriod(k); setNote("") }}>{l}</button>)}</div></div>
+    {period === "custom" && <div className="stmtdates"><label>From<input type="date" name="from" value={from} onChange={e => setFrom(e.target.value)} /></label><label>To<input type="date" name="to" value={to} onChange={e => setTo(e.target.value)} /></label></div>}
+    <div className="stmtstats">
+      <div><span>Transactions</span><b data-count="">{rows.length}</b></div>
+      <div><span>Successful volume</span><b>{sums.map(x => money(x.volume, x.c)).join(" · ") || "—"}</b></div>
+      <div><span>Fees</span><b>{sums.map(x => money(x.fees, x.c)).join(" · ") || "—"}</b></div>
+      <div><span>Not successful</span><b>{inRange.filter(t => t.status !== "succeeded").length}</b></div>
+    </div>
+    <label className="check"><input type="checkbox" name="only" checked={only} onChange={e => setOnly(e.target.checked)} /><span>Successful transactions only</span></label>
+    <div className="acts">
+      <button type="button" className="mini solid" data-do="statement-pdf" disabled={none} onClick={save}><Download size={14} />Download statement (PDF)</button>
+      <button type="button" className="mini" data-do="statement-email" disabled={none || !c.email} onClick={() => ask("send_statement", range)}><Mail size={14} />Email statement</button>
+      <button type="button" className="mini" data-do="statement-preview" disabled={none} aria-pressed={preview} onClick={() => setPreview(!preview)}><Eye size={14} />{preview ? "Hide preview" : "Preview"}</button>
+      {canShare() && !none && <button type="button" className="mini" onClick={() => share(c, rows, label)}><Share2 size={14} />Share</button>}
+    </div>
+    {none && <p className="sub">No transactions in this period.</p>}
+    {!c.email && <div className="stmtemail"><p className="sub">No email address on file. Add one to email the statement.</p>
+      <Fields name="stmtemail" label="Save email" fields={[["email", "Email", "email"]]} onSubmit={v => ask("customer_update", {email: v.email, address: c.address || ""})} /></div>}
+    <p className="sub" role="status" data-stmtnote="">{note}</p>
+    {preview && !none && <div className="scroll paper"><table><thead><tr>{COLUMNS.map(x => <th key={x}>{x}</th>)}</tr></thead>
+      <tbody>{rows.map(t => <tr key={t.ref}>{cells(t).map((v, i) => <td key={i}>{v}</td>)}</tr>)}</tbody></table></div>}
   </div>;
 }
 
@@ -69,14 +113,7 @@ export function Customer({c, run, extra, back}) {
     {cases.length > 0 && <><h3>Blocked transactions</h3>{cases.map(x => extra.renderCase(x))}</>}
 
     <h3>Transactions</h3>
-    <Card>
-      <Info rows={[["Payments on record", c.history.length], ["Successful volume", sum(c.history.filter(t => t.status === "succeeded"))]]} />
-      <div className="acts">
-        <button type="button" className="mini" data-do="statement-pdf" onClick={() => download(c, c.history)}><Download size={14} />Download statement (PDF)</button>
-        <Act data-do="statement-email" run={() => ask("send_statement")}><Mail size={14} />Email statement</Act>
-        {canShare() && <Act run={() => share(c, c.history)}><Share2 size={14} />Share</Act>}
-      </div>
-    </Card>
+    <Statement c={c} ask={ask} />
     <Table name="history" id={t => t.ref} rows={c.history} columns={COLUMNS} cells={cells}
       filters={[["All", () => true], ["Succeeded", t => t.status === "succeeded"], ["Returned", t => ["refunded"].includes(t.status) || ["refund", "reversal"].includes(t.kind)], ["Pending or failed", t => ["pending", "failed"].includes(t.status)]]}
       detail={t => { const blocked = cases.find(x => x.ref === t.ref && ["open", "refunded"].includes(x.status));

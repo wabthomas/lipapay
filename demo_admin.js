@@ -1,7 +1,8 @@
 // The offline demo's copy of admin.py: the same actions on the records held in the browser.
 const D = SNAPSHOT.admin.data;
 const now = () => Date.now() / 1000;
-const audit = action => D.audit.unshift({at: now() + Math.random() / 1000, name: "Operations Admin", action});
+const OWNER = {name: "Operations Admin", phone: "+243990000001", role: "admin", title: null, status: "active"};
+const audit = (action, by = OWNER) => D.audit.unshift({id: Date.now() + Math.random(), at: now(), name: by.name, phone: by.phone, role: by.role || "admin", title: by.title ?? null, status: by.status || "active", action});
 const notify = (title, body, id) => { const m = {id: Date.now() + Math.random(), title, body, created: now()}; if (!id || id === FRANK) ME.messages = [m, ...(ME.messages || [])];
   D.messages.unshift({id: m.id, at: m.created, title, body, to_name: id ? account(id).name : null}) };
 const FRANK = D.customers[0].id;

@@ -4,6 +4,7 @@ import {api, cents, offline, portalToken, usd} from "./lib.js";
 import {acknowledge, adminAlerts, alertPrefs, askPush, push, pushState, setAlertPref} from "./alerts.js";
 import {Agent, Customer, NewAgent} from "./People.jsx";
 import Staff from "./Staff.jsx";
+import Audit from "./Audit.jsx";
 import "./admin.css";
 
 const act = (action, body = {}) => api("admin/do", {action, ...body}, portalToken);
@@ -17,7 +18,7 @@ export const State = ({v}) => <span className={"state " + (TONE[v] || "")}>{word
 const href = page => "#" + (window.__OFFLINE__ ? "portal/" : "") + encodeURIComponent(page);
 
 // spreadsheet file of exactly the rows on screen; text that a spreadsheet would run as a formula is defused
-function exportCsv(name, columns, rows) {
+export function exportCsv(name, columns, rows) {
   const cell = v => { const s = String(v ?? ""); return `"${(/^[=+@]/.test(s) || /^-[^\d$]/.test(s) ? "'" + s : s).replace(/"/g, '""')}"` };
   const url = URL.createObjectURL(new Blob(["\ufeff" + [columns, ...rows].map(r => r.map(cell).join(",")).join("\n")], {type: "text/csv"}));
   Object.assign(document.createElement("a"), {href: url, download: `lipapay-${name}.csv`}).click();
@@ -287,7 +288,7 @@ const PAGES = {
       <Fields name="reply" label="Send reply" fields={[["reply", "Reply (arrives in the customer's notifications)"]]} onSubmit={v => run("support_reply", {id: s.id, reply: v.reply}, "Reply sent.")} />
       <div className="acts"><Act data-do="close" run={() => run("support_status", {id: s.id, status: s.status === "closed" ? "open" : "closed"}, "Updated.")}>{s.status === "closed" ? "Reopen" : "Close"}</Act></div></>} />,
   "Staff & permissions": Staff,
-  "Audit logs": ({data}) => <Table name="audit" id={a => a.at + a.action} rows={data.audit} columns={["Date", "Who", "Action"]} cells={a => [when(a.at), a.name, a.action]} />,
+  "Audit logs": ({data}) => <Audit data={data} />,
   "System messages": ({data, run}) => <>
     <Card title="Send a message"><Message customers={data.customers} run={run} /></Card>
     <Table name="messages" id={m => m.id} rows={data.messages} columns={["Date", "To", "Title", "Message"]} cells={m => [when(m.at), m.to_name || "All customers", m.title, m.body]} />

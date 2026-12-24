@@ -95,3 +95,25 @@
 .shell section button.member,.shell section button.member span{text-align:left}.shell section .member .dot{opacity:1;flex:none}.member .who b{font-size:14px}
 .shell section .rolepick button b{font-size:12px}.shell section .rolepick button small{font-size:11px}
 html[data-theme=dark] #app .desk{background:#1f1f24;color:#ececf0}
+
+/* audit logs */
+.audit{display:flex;flex-direction:column;gap:12px}.audit>.card,.audit .members>.card{margin:0}
+.attention{border-left:4px solid #e0a100!important}.attention h3{display:flex;gap:8px;align-items:center}
+.shell section .attention button{display:flex;flex-wrap:wrap;gap:8px;width:100%;margin:4px 0 0;padding:9px 12px;border:0;border-radius:10px;background:#e0a1001f;color:inherit;font-family:inherit;font-size:12px;text-align:left;cursor:pointer;box-shadow:none;min-height:0}
+.shell section .kinds{display:flex;flex-wrap:wrap;gap:6px}.shell section .kinds button{width:auto;min-height:0;margin:0;padding:5px 10px;border:1px solid #8884;border-radius:14px;background:transparent;color:inherit;font-family:inherit;font-size:11px;cursor:pointer;box-shadow:none}
+.shell section .kinds button[aria-pressed=true]{background:#d71920;border-color:#d71920;color:#fff}.kinds i{font-style:normal;opacity:.6}
+.audit .member .last{display:block;font-size:12px}.audit .member .last small{display:block;opacity:.6}.audit .tally{display:flex;justify-content:space-between;font-size:11px}.audit .tally em{font-style:normal;color:#d71920;font-weight:700}
+.trail{list-style:none;margin:0 0 8px;padding:0}.trail h4{margin:14px 0 6px;font-size:12px;opacity:.6;text-transform:uppercase}
+.shell section .trail .event{display:grid;grid-template-columns:44px 1fr auto;gap:10px;align-items:center;width:100%;min-height:0;margin:0;padding:10px;border:0;border-bottom:1px solid #8882;border-left:3px solid transparent;border-radius:0;background:transparent;color:inherit;font-family:inherit;text-align:left;cursor:pointer;box-shadow:none}
+.shell section .trail .event.flag{border-left-color:#d71920}.event time{font-size:12px;opacity:.65}.event b{display:block;font-size:13px;font-weight:600;overflow-wrap:anywhere}.event small{opacity:.6;font-size:11px}.event em{font-style:normal;font-size:10px;padding:3px 8px;border-radius:10px;background:#8881}
+.eventmore{padding:12px;margin:4px 0 8px;border-radius:12px;background:#8880000f;background:#80808012;font-size:12px}.eventmore ul{margin:4px 0 10px;padding-left:18px}
+.auditperson .spark{display:flex;align-items:flex-end;gap:4px;height:52px;margin-top:12px}.auditperson .spark i{flex:1;background:#8883;border-radius:3px}.auditperson .spark i[data-on]{background:#d71920}
+@media(max-width:600px){.shell section .trail .event{grid-template-columns:40px 1fr}.event em{display:none}}
+/* statement */
+.stmthead{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center}
+.shell section .stmtchips{display:flex;flex-wrap:wrap;gap:6px}.shell section .stmtchips button{width:auto;min-height:0;margin:0;padding:7px 12px;border:1px solid #8884;border-radius:18px;background:transparent;color:inherit;font-family:inherit;font-size:12px;cursor:pointer;box-shadow:none}
+.shell section .stmtchips button[aria-pressed=true]{background:#d71920;border-color:#d71920;color:#fff}
+.stmtdates{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}.stmtdates label{font-size:11px;display:flex;flex-direction:column;gap:4px}
+.stmtstats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:12px 0}.stmtstats div{padding:10px 12px;border:1px solid #8883;border-radius:12px}.stmtstats span{display:block;font-size:11px;opacity:.6}.stmtstats b{font-size:15px}
+.statement button:disabled{opacity:.45;cursor:default}.paper{max-height:320px;overflow:auto;margin-top:8px}
+.desk.draft textarea{width:100%;box-sizing:border-box;font:12px ui-monospace,monospace;padding:10px;border:1px solid #8885;border-radius:12px;background:transparent;color:inherit}.desk.draft header{color:#d71920}

@@ -494,6 +494,8 @@ class App(Care, Disputes, Ratings, Kyc, Admin, Account, Business):
             self.run("DELETE FROM otps WHERE phone=?", user["phone"])
         if user["role"] == "customer":
             self.tell(user["id"], "New sign-in", "Your account was signed in to. If this was not you, change your PIN now and contact support.")
+        else:
+            self.log(user, "Signed in")
         return self.new_session(user["id"])
 
     def demo_session(self, b):
