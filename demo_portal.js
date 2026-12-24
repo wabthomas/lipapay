@@ -127,14 +127,24 @@ ADMIN.ask_decide = b => {
   else { const reason = text(b, "note", 5, 120, "Reason"); closeAsks(who, a.kind, "rejected", reason); notify("Request not approved", reason, who.id); audit("Declined a request from " + who.name) }
 };
 
+// the administrator's own sign-in security
+const ADMIN_LOGIN = {pin: STAFF_PIN, password: null};
+const ADMIN_ME = {
+  confirm(b) { if (b.old !== ADMIN_LOGIN.pin) fail("Wrong PIN."); if (ADMIN_LOGIN.password && b.password !== ADMIN_LOGIN.password) fail(b.password ? "Wrong password." : "Enter your administrator password.") },
+  change_pin(b) { this.confirm(b); if (!/^\d{4}$/.test(b.pin) || new Set(b.pin).size === 1) fail("PIN must be 4 digits, not all the same."); if (b.pin !== b.confirm) fail("The two PINs do not match."); ADMIN_LOGIN.pin = b.pin; audit("Changed their PIN"); return "PIN changed. Other devices were signed out." },
+  set_password(b) { if (!(String(b.new || "").length >= 8 && b.new.length <= 64) || b.new !== b.confirm) fail("Use at least 8 characters, typed the same twice."); this.confirm(b); ADMIN_LOGIN.password = b.new; audit("Set their password"); return "Password saved. You will need it with your PIN at the next sign-in." },
+  remove_password(b) { this.confirm(b); ADMIN_LOGIN.password = null; audit("Removed their password"); return "Password removed. Sign-in uses your PIN only." },
+  signout_others() { return "Signed out everywhere else." },
+};
 routes.portal = (b, role) => {
   sync();
-  if (role === "admin") return SNAPSHOT.admin;
+  if (role === "admin") return {...SNAPSHOT.admin, security: {password: Boolean(ADMIN_LOGIN.password), sessions: 1, phone: "+243990000001", owner: true}};
   const who = role === "merchant" ? shop : outlet;
   return {name: who.name, role, pages: role === "merchant" ? merchantPages() : agentPages()};
 };
 routes["portal/do"] = (b, role) => {
   sync();
+  if (role === "admin") { if (!["change_pin", "set_password", "remove_password", "signout_others"].includes(b.action)) fail("You cannot do that."); return {message: ADMIN_ME[b.action](b)} }
   if (!MAY[role]?.includes(b.action)) fail("You cannot do that.");
   if (b.action !== "support" && (role === "merchant" ? !store.active || shop.status !== "active" : outlet.status !== "active")) fail("This account is suspended. Contact support.");
   return {message: BIZ[b.action](b, role === "merchant" ? shop : outlet)};

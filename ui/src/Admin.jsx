@@ -1,6 +1,7 @@
 import {useState} from "react";
 import {Download, Search} from "lucide-react";
-import {api, cents, portalToken, usd} from "./lib.js";
+import {api, cents, offline, portalToken, usd} from "./lib.js";
+import {acknowledge, adminAlerts, alertPrefs, askPush, push, pushState, setAlertPref} from "./alerts.js";
 import "./admin.css";
 
 const act = (action, body = {}) => api("admin/do", {action, ...body}, portalToken);
@@ -112,7 +113,76 @@ function Asks({rows, run}) {
   </Card>);
 }
 
+function Notifications({data, extra}) {
+  const list = adminAlerts(data, extra.pages);
+  return <>
+    <Card title={list.length ? `${list.length} waiting for you` : "Nothing is waiting for you"}>
+      {list.map(a => <a key={a.key} className={"alertrow" + (a.urgent ? " urgent" : "")} href={href(a.page)} onClick={() => acknowledge([a.key])}><b>{a.title}</b><span>{a.text}</span></a>)}
+    </Card>
+    <Table name="activity" id={a => a.at + a.action} rows={data.audit} columns={["Date", "Who", "Activity"]} cells={a => [when(a.at), a.name, a.action]} />
+  </>;
+}
+
+const PUSH_TEXT = {granted: "Allowed on this device", denied: "Blocked in this browser. Allow notifications for this site in the browser settings.",
+  default: "Not allowed yet", unsupported: "This browser or viewer does not support them"};
+
+function SystemSettings({data, extra, run}) {
+  const [prefs, setPrefs] = useState(alertPrefs()), [allowed, setAllowed] = useState(pushState());
+  const sec = extra.security, has = name => extra.names.includes(name);
+  const mine = (action, body, message) => run.mine(action, body, message);
+  const toggle = (key, label, note) => <div className="service" key={key}><span>{label}<small>{note}</small></span>
+    <button type="button" role="switch" className="switch" aria-checked={prefs[key] && (key !== "push" || allowed === "granted")} aria-label={label} data-pref={key}
+      onClick={() => { setAlertPref(key, !prefs[key]); setPrefs(alertPrefs()) }} /></div>;
+  const secret = sec.password ? [["password", "Current password", "password"]] : [];
+  const backup = () => {
+    const url = URL.createObjectURL(new Blob([JSON.stringify({exported: new Date().toISOString(), ...data}, null, 2)], {type: "application/json"}));
+    Object.assign(document.createElement("a"), {href: url, download: "lipapay-records.json"}).click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  return <div className="settingsgrid">
+    <Card title="Alarm and notifications">
+      <p className="sub">A blocked transaction always opens a flashing warning on every admin screen.</p>
+      {toggle("sound", "Alarm sound", "Repeats until you review or silence it")}
+      {toggle("vibrate", "Vibration", "On phones that support it")}
+      {toggle("push", "Push notifications", PUSH_TEXT[allowed])}
+      <div className="acts">
+        {allowed === "default" && <button type="button" className="mini solid" data-do="allow-push" onClick={async () => setAllowed(await askPush())}>Allow push notifications</button>}
+        <button type="button" className="mini" data-do="test-alarm" onClick={() => { dispatchEvent(new Event("lipa-test-alarm")); push("⚠ Test alarm", "Notifications are working.", "test") }}>Test the alarm</button>
+      </div>
+      <p className="sub">Notifications arrive while the portal is open, including in a background tab. They cannot arrive once the browser is closed.</p>
+    </Card>
+    <Card title="Change PIN">
+      <Fields name="pin" label="Change PIN" fields={[["old", "Current PIN", "password"], ...secret, ["pin", "New 4-digit PIN", "password"], ["confirm", "New PIN again", "password"]]}
+        onSubmit={v => mine("change_pin", v)} />
+    </Card>
+    <Card title={sec.password ? "Change password" : "Set a password"}>
+      <p className="sub">{sec.password ? "Sign-in asks for your PIN and this password." : "Adds a second secret: sign-in will ask for your PIN and this password. Keep it safe, there is no recovery yet."}</p>
+      <Fields key={String(sec.password)} name="password" label="Save password" fields={[["old", "Current PIN", "password"], ...secret, ["new", "New password (8 or more)", "password"], ["confirm", "New password again", "password"]]}
+        onSubmit={v => mine("set_password", v)} />
+      {sec.password && <Fields name="nopassword" label="Remove password" fields={[["old", "Current PIN", "password"], ...secret]} onSubmit={v => mine("remove_password", v)} />}
+    </Card>
+    <Card title="My account">
+      <Info rows={[["Name", extra.me], ["Sign-in number", sec.phone], ["Access", sec.owner ? "Owner, everything" : "Staff"], ["Signed-in devices", sec.sessions]]} />
+      <div className="acts"><Act data-do="signout-others" confirm run={() => mine("signout_others", {})}>Sign out other devices</Act></div>
+    </Card>
+    <Card title="Platform">
+      <Info rows={[["Mode", "Demo: money, providers and SMS are simulated"], ["Data", offline() ? "In this page only, resets on reload" : "Saved by the server"], ["Services switched off", extra.off.length]]} />
+      <div className="acts">
+        {has("Payment services") && <><Act data-do="pause-all" danger run={() => run("services_all", {active: false}, "All services paused.")}>Pause all payments</Act>
+          <Act data-do="resume-all" run={() => run("services_all", {active: true}, "All services resumed.")}>Resume all</Act></>}
+        <button type="button" className="mini" data-do="backup" onClick={backup}><Download size={14} />Download records</button>
+      </div>
+    </Card>
+    <Card title="Manage">
+      <div className="managelinks">{["Payment services", "Fees & tariffs", "Exchange rates", "Payment providers", "Staff & permissions", "Offers & campaigns", "System messages", "Audit logs"].filter(has)
+        .map(name => <a key={name} className="task" href={href(name)}><span>{name}</span><b>›</b></a>)}</div>
+    </Card>
+  </div>;
+}
+
 const PAGES = {
+  "Notifications": Notifications,
+  "System settings": SystemSettings,
   "Overview": ({data, extra, run}) => {
     const ok = data.txs.filter(t => t.status === "succeeded"), done = data.txs.filter(t => t.status !== "pending");
     const revenue = ok.filter(t => t.fee);
@@ -243,14 +313,17 @@ function Reports({data}) {
   </>;
 }
 
-export default function AdminPage({name, data, pages, done, blocks}) {
+export default function AdminPage({name, data, pages, done, blocks, security, me}) {
   const Page = PAGES[name];
   const attempt = async (work, message) => { try { await work(); done(message); return true } catch (e) { done(e.message, true); return false } };
   const run = (action, body, message) => attempt(() => act(action, body), message);
+  run.mine = async (action, body) => {
+    try { const r = await api("portal/do", {action, ...body}, portalToken); done(r.message); return true } catch (e) { done(e.message, true); return false }
+  };
   run.fail = message => { done(message, true); return false };
   run.service = (id, active, label) => attempt(() => api("admin/service", {id, active}, portalToken), `${label}: ${active ? "resumed" : "paused"}.`);
   const all = k => Object.values(pages).flat().find(b => b.type === k)?.items || [];
-  const extra = {names: Object.keys(pages), kycPending: all("kyc").filter(x => x.status === "pending").length, disputesOpen: all("disputes").filter(x => x.status === "open").length,
+  const extra = {pages, security, me, names: Object.keys(pages), kycPending: all("kyc").filter(x => x.status === "pending").length, disputesOpen: all("disputes").filter(x => x.status === "open").length,
     off: all("services").filter(s => !s.active).map(s => s.id)};
   return Page ? <Page data={data} run={run} done={done} blocks={blocks} extra={extra} /> : blocks;
 }

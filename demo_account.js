@@ -18,6 +18,11 @@ const MINE = {
 };
 let loginCode = "";
 function demoLogin(b) {
+  if (phone(b.phone) === "+243990000001") {
+    if (b.pin !== ADMIN_LOGIN.pin) fail("Wrong number or PIN.");
+    if (ADMIN_LOGIN.password && b.password !== ADMIN_LOGIN.password) fail(b.password ? "Wrong password." : "Enter your administrator password.");
+    return {token: "admin"};
+  }
   if (ME.deleted || b.pin !== ME.pin || phone(b.phone) !== ME.phone) fail("Wrong number or PIN. The demo number is 999 228 985.");
   if (ME.account.twofa) {
     if (!b.code) { loginCode = String(Math.floor(100000 + Math.random() * 900000)); return {code_needed: true, demo_code: loginCode} }

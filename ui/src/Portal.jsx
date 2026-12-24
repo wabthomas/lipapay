@@ -5,6 +5,8 @@ import {Bell, ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, Banknote, BarCha
 import {api, cents, newKey, offline, portalToken, skipSignIn, usd} from "./lib.js";
 import {Back, Field, Form, Logo} from "./ui.jsx";
 import AdminPage from "./Admin.jsx";
+import Alarm from "./Alarm.jsx";
+import {adminAlerts} from "./alerts.js";
 
 const ICONS = {"Overview": LayoutDashboard, "Payment services": ToggleRight, "Support messages": MessageSquare, "Ratings": Star, "System messages": Megaphone, "Customers": Users, "KYC verification": IdCard, "Wallet management": Wallet, "Transactions": ArrowLeftRight, "Transfers & payouts": Banknote,
   "Merchants": Store, "Agents": UserCog, "Payment providers": Smartphone, "Settlements": Building2, "Fees & tariffs": Percent, "Exchange rates": DollarSign, "Offers & campaigns": Megaphone,
@@ -263,7 +265,8 @@ export default function Portal({hash}) {
   useEffect(() => {
     if (!signedIn) return;
     let live = true;
-    const load = () => { if (!document.hidden) call("portal").then(d => { if (live) setData(d) }, () => {}) };
+    // the administrator keeps listening in a background tab, so that the alarm can ring
+    const load = () => { if (!document.hidden || data?.role === "admin") call("portal").then(d => { if (live) setData(d) }, () => {}) };
     load();                                   // fresh records every time a screen is opened
     const timer = setInterval(load, 6000);
     return () => { live = false; clearInterval(timer) };
@@ -275,18 +278,22 @@ export default function Portal({hash}) {
       <div className="grid three">{["Admin", "Merchant", "Agent"].map(n => <button key={n} type="button" className="btn alt" onClick={() => enter(n.toLowerCase())}>{n}</button>)}</div>
       <Form label="Sign in" onSubmit={async f => { portalToken.set(null); portalToken.set((await call("login", f)).token); setError(""); reload() }}>
         <Field label="Phone number" name="phone" /><Field label="PIN" name="pin" type="password" maxLength={4} />
+        <Field label="Password (only if you set one)" name="password" type="password" maxLength={64} required={false} />
       </Form>
       <div className="error">{error}</div><p className="center"><a className="link" href="./">Customer app</a></p>
     </div>
   );
 
   const done = (message, failed) => { setFlash(message); setBad(Boolean(failed)); document.querySelector(".shell")?.scrollIntoView(); reload() };
+  const alerts = data.role === "admin" ? adminAlerts(data.data, data.pages) : [];
+  const badge = n => alerts.filter(a => n === "Notifications" || a.page === n).length;
   const names = Object.keys(data.pages), wanted = hash.startsWith(prefix()) ? hash.slice(prefix().length) : "";
   const page = names.includes(wanted) ? wanted : names[0];
   return (
     <div className="shell">
+      {data.role === "admin" && <Alarm alerts={alerts} onReview={() => { location.hash = link("Fraud & disputes").slice(1) }} />}
       <aside><Logo />
-        {names.map(n => { const Icon = ICONS[n] || FileText; return <a key={n} href={link(n)} aria-current={n === page ? "page" : undefined} onClick={() => setFlash("")}><Icon size={17} />{n}</a> })}
+        {names.map(n => { const Icon = ICONS[n] || FileText; return <a key={n} href={link(n)} aria-current={n === page ? "page" : undefined} onClick={() => setFlash("")}><Icon size={17} />{n}{badge(n) > 0 && <i className="navbadge">{badge(n)}</i>}</a> })}
         <div className="sep" />
         {skipSignIn() ? <>
           {["admin", "merchant", "agent"].filter(r => r !== data.role).map(r => <a key={r} href="#" data-role={r} onClick={e => { e.preventDefault(); enter(r) }}><ArrowLeftRight size={17} />Switch to {r}</a>)}
@@ -299,7 +306,7 @@ export default function Portal({hash}) {
           : <><p className="sub">{data.name} · {data.role} · demo data</p><h1>{page}</h1></>}
         {flash && <div className={"note" + (bad ? " bad" : "")} role="status">{flash}</div>}
         {data.role === "admin"
-          ? <AdminPage name={page} data={data.data} pages={data.pages} done={done} blocks={data.pages[page].filter(b => ADMIN_BLOCKS.includes(b.type)).map((b, i) => <Block key={i} b={b} done={done} />)} />
+          ? <AdminPage security={data.security} me={data.name} name={page} data={data.data} pages={data.pages} done={done} blocks={data.pages[page].filter(b => ADMIN_BLOCKS.includes(b.type)).map((b, i) => <Block key={i} b={b} done={done} />)} />
           : data.pages[page].map((b, i) => <Block key={i} b={b} done={done} />)}
       </section>
     </div>

@@ -1,6 +1,9 @@
-"""Merchant and agent actions, and the administrator's answers to them. Mixed into the app in server.py."""
+"""Merchant, agent and administrator sign-in actions, and the administrator's answers to them. Mixed into the app in server.py."""
+import hmac
+import secrets
 
-ROLE_ACTIONS = {"merchant": ("settle_request", "refund", "cancel_request", "support"),
+ROLE_ACTIONS = {"admin": ("change_pin", "set_password", "remove_password", "signout_others"),
+                "merchant": ("settle_request", "refund", "cancel_request", "support"),
                 "agent": ("float_request", "withdraw_commission", "support")}
 
 
@@ -12,7 +15,7 @@ class Business:
           status TEXT, reply TEXT, created REAL, closed REAL);
         """)
 
-    def portal_do(self, user, b):
+    def portal_do(self, user, b, token):
         action = b.get("action")
         if action not in ROLE_ACTIONS.get(user["role"], ()):
             raise self.error("You cannot do that.", 403)
@@ -21,7 +24,60 @@ class Business:
                 raise self.error("This account is suspended. Contact support.", 403)
             if user["role"] == "merchant" and self.merchant_off(user["org"]):
                 raise self.error("This merchant is suspended. Contact support.", 403)
+        if user["role"] == "admin":                     # the administrator's own sign-in security
+            return {"message": getattr(self, "admin_" + action)(user, b, self.sha(token or ""))}
         return {"message": getattr(self, "biz_" + action)(user, b)}
+
+    def admin_security(self, user):
+        n = self.one("SELECT COUNT(*) FROM sessions WHERE user_id=? AND expires>=?", user["id"], self.clock())[0]
+        return {"password": bool(user["password"]), "sessions": n, "phone": user["phone"], "owner": user["perms"] is None}
+
+    def check_password(self, user, password):
+        """An administrator who set a password must give it too. Wrong guesses lock the account like wrong PINs."""
+        if not user["password"] or hmac.compare_digest(user["password"], self.hash_secret(str(password or ""), user["password_salt"])):
+            return
+        if password:
+            fails = user["fails"] + 1
+            self.run("UPDATE users SET fails=?, locked=? WHERE id=?", 0 if fails >= 3 else fails,
+                     self.clock() + 300 if fails >= 3 else 0, user["id"])
+        raise self.error("Wrong password." if password else "Enter your administrator password.", 403)
+
+    def confirm_admin(self, user, b):
+        self.verify_pin(user, b.get("old"))
+        self.check_password(user, b.get("password"))
+
+    def admin_change_pin(self, user, b, session):
+        self.confirm_admin(user, b)
+        pin = str(b.get("pin") or "")
+        self.check_pin_format(pin)
+        if pin != b.get("confirm"):
+            raise self.error("The two PINs do not match.")
+        salt = secrets.token_hex(16)
+        self.run("UPDATE users SET salt=?, pin=? WHERE id=?", salt, self.hash_secret(pin, salt), user["id"])
+        self.admin_signout_others(user, b, session)
+        self.log(user, "Changed their PIN")
+        return "PIN changed. Other devices were signed out."
+
+    def admin_set_password(self, user, b, session):
+        new = str(b.get("new") or "")
+        if not 8 <= len(new) <= 64 or new != b.get("confirm"):
+            raise self.error("Use at least 8 characters, typed the same twice.")
+        self.confirm_admin(user, b)
+        salt = secrets.token_hex(16)
+        self.run("UPDATE users SET password=?, password_salt=? WHERE id=?", self.hash_secret(new, salt), salt, user["id"])
+        self.admin_signout_others(user, b, session)
+        self.log(user, "Set their password")
+        return "Password saved. You will need it with your PIN at the next sign-in."
+
+    def admin_remove_password(self, user, b, session):
+        self.confirm_admin(user, b)
+        self.run("UPDATE users SET password=NULL, password_salt=NULL WHERE id=?", user["id"])
+        self.log(user, "Removed their password")
+        return "Password removed. Sign-in uses your PIN only."
+
+    def admin_signout_others(self, user, b, session):
+        self.run("DELETE FROM sessions WHERE user_id=? AND token!=?", user["id"], session)
+        return "Signed out everywhere else."
 
     def waiting_ask(self, uid, kind):
         return self.one("SELECT 1 FROM asks WHERE user_id=? AND kind=? AND status='pending'", uid, kind)

@@ -473,6 +473,8 @@ class App(Disputes, Ratings, Kyc, Admin, Account, Business):
             raise
         if user["status"] == "blocked":
             raise ApiError("This account is blocked. Contact support.", 403)
+        if user["role"] == "admin":
+            self.check_password(user, b.get("password"))
         if user["twofa"]:
             if not b.get("code"):
                 return {**self.send_otp(user["phone"], "login"), "code_needed": True}
@@ -811,7 +813,7 @@ class App(Disputes, Ratings, Kyc, Admin, Account, Business):
                 elif (method, path) == ("POST", "/api/account"):
                     out = self.account_do(self.authenticate(token), body, token)
                 elif (method, path) == ("POST", "/api/portal/do"):
-                    out = self.portal_do(self.authenticate(token), body)
+                    out = self.portal_do(self.authenticate(token), body, token)
                 elif (method, path) == ("POST", "/api/admin/do"):
                     out = self.admin_do(self.authenticate(token), body)
                 elif (method, path) == ("POST", "/api/admin/rate"):
@@ -838,7 +840,7 @@ class App(Disputes, Ratings, Kyc, Admin, Account, Business):
 
 
 # the React front end, built from ui/ into web/
-STATIC = {"/": ("index.html", "text/html"), "/portal.html": ("index.html", "text/html"), "/map.html": ("map.html", "text/html"),
+STATIC = {"/sw.js": ("sw.js", "text/javascript"), "/": ("index.html", "text/html"), "/portal.html": ("index.html", "text/html"), "/map.html": ("map.html", "text/html"),
           "/assets/app.js": ("assets/app.js", "text/javascript"), "/assets/app.css": ("assets/app.css", "text/css")}
 
 

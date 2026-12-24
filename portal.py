@@ -154,6 +154,7 @@ def admin(app):
                      ["KYC awaiting review", app.one("SELECT COUNT(*) FROM kyc WHERE status='pending'")[0]], ["Open disputes", app.one("SELECT COUNT(*) FROM disputes WHERE status='open'")[0]]])]}]
     return {
         "Overview": overview,
+        "Notifications": [],
         "Payment services": [services(app)],
         "Ratings": [stats(("Average", app.ratings(0)["average"] or "—"), ("Ratings", app.ratings(0)["count"])),
                     table("Customer ratings", ["Date", "Name", "Stars", "Comment"], [[when(r["at"]), r["name"], f"{r['stars']} / 5", r["comment"] or "—"]
@@ -180,7 +181,7 @@ def admin(app):
         "Audit logs": [table("Activity", ["Date", "Who", "Action"], [[when(x["at"]), x["name"], x["action"]] for x in logs])],
         "System messages": [{"type": "announce"}, table("Sent to all customers", ["Date", "Title", "Message"],
                             [[when(m["created"]), m["title"], m["body"]] for m in q("SELECT * FROM messages WHERE user_id IS NULL ORDER BY id DESC LIMIT 100")])],
-        "System settings": [note("Demo mode", "Providers, SMS and money are simulated. Settings cannot be edited here.")],
+        "System settings": [],
     }
 
 
@@ -269,6 +270,6 @@ def portal_data(app, user, ApiError):
         return {"name": user["name"], "role": role, "pages": pages}
     data = app.admin_data(user)
     if data["perms"] is not None:                        # staff see only their own sections
-        pages = {k: v for k, v in pages.items() if k == "Overview" or k in data["perms"]}
+        pages = {k: v for k, v in pages.items() if k in ("Overview", "Notifications", "System settings") or k in data["perms"]}
         pages["Overview"] = []
-    return {"name": user["name"], "role": role, "pages": pages, "data": data}
+    return {"name": user["name"], "role": role, "pages": pages, "data": data, "security": app.admin_security(user)}

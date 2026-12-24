@@ -443,7 +443,7 @@ class AdminActionTest(unittest.TestCase):
         self.do("staff_add", name="Sara Support", phone="970000009", pin="1357", perms=["Support messages"])
         token = self.app.handle("POST", "/api/login", {"phone": "970000009", "pin": "1357"}, None)[1]["token"]
         view = self.data(token)
-        self.assertEqual(list(view["pages"]), ["Overview", "Support messages"])
+        self.assertEqual(list(view["pages"]), ["Overview", "Notifications", "Support messages", "System settings"])
         self.assertEqual(view["data"]["customers"], [])
         self.do("services_all", token, 403, active=False)
         self.do("staff_add", token, 403, name="X Y", phone="970000008", pin="1357", perms=["Customers"])
@@ -562,6 +562,19 @@ class Loop(unittest.TestCase):
         self.call("admin", "admin/do", {"action": "support_reply", "id": ticket["id"], "reply": "We will call you"})
         self.assertEqual(self.page("agent", "Support", 1)["rows"][0][3], "We will call you")
         self.assertEqual(self.app.one("SELECT SUM(delta) FROM ledger")[0], 0)
+
+
+    def test_admin_pin_and_password(self):
+        login = lambda status=200, **kw: self.app.handle("POST", "/api/login", {"phone": "990000001", "pin": "4826", **kw}, None)
+        self.call("admin", "portal/do", {"action": "set_password", "old": "0000", "new": "long-secret", "confirm": "long-secret"}, 403)
+        self.call("admin", "portal/do", {"action": "set_password", "old": "4826", "new": "long-secret", "confirm": "long-secret"})
+        self.assertEqual(login()[0], 403)
+        self.assertEqual(login(password="wrong-guess")[0], 403)
+        self.assertEqual(login(password="long-secret")[0], 200)
+        self.call("merchant", "portal/do", {"action": "set_password"}, 403)
+        self.call("admin", "portal/do", {"action": "change_pin", "old": "4826", "password": "long-secret", "pin": "7193", "confirm": "7193"})
+        self.assertEqual(login(password="long-secret")[0], 403)
+        self.assertEqual(login(pin="7193", password="long-secret")[0], 200)
 
 if __name__ == "__main__":
     unittest.main()

@@ -27,3 +27,19 @@
 .shell .quote{margin:4px 0;font-size:13px}.shell .quote.reply{padding:8px 12px;border-radius:10px;background:#168a4718}
 .shell .vrow{padding:8px 0;border-bottom:1px solid #8882;font-size:13px}
 .shell .note.bad{background:var(--pink);color:var(--red)}
+
+/* blocked-transaction alarm, admin notifications and settings */
+.alarm{position:fixed;z-index:1000;top:10px;left:50%;transform:translateX(-50%);width:min(620px,calc(100vw - 20px));display:flex;flex-wrap:wrap;gap:14px;align-items:center;padding:16px 18px;border-radius:18px;color:#fff;background:#d71920;border:3px solid #ffd23f;box-shadow:0 0 0 100vmax #00000055,0 20px 50px #0008;animation:alarmflash 1s steps(1,end) infinite}
+@keyframes alarmflash{0%{background:#d71920;border-color:#ffd23f}50%{background:#1c1b20;border-color:#d71920}}
+.alarm>div{flex:1;min-width:180px}.alarm b{font-size:18px}.alarm p{margin:4px 0 0;font-size:13px}
+.alarm .alarmbtns{flex:none;display:flex;gap:8px}
+.shell .alarm button{width:auto;min-height:0;margin:0;padding:10px 16px;border:0;border-radius:22px;background:#fff;color:#b00f16;font:700 13px inherit;font-family:inherit;cursor:pointer;box-shadow:none}
+.shell .alarm button.quiet{background:transparent;color:#fff;border:1px solid #fff8}
+.shell aside .navbadge{margin-left:auto;font-style:normal;font-size:11px;font-weight:700;min-width:19px;text-align:center;border-radius:10px;padding:1px 5px;background:#d71920;color:#fff}
+.shell aside a[aria-current=page] .navbadge{background:#fff;color:#d71920}
+.alertrow{display:flex;flex-direction:column;gap:3px;padding:11px 12px;margin-bottom:8px;border-radius:12px;border:1px solid #8883;text-decoration:none;color:inherit;font-size:13px;text-transform:none}
+.alertrow.urgent{border-color:var(--red);background:#d7192012}.alertrow.urgent b{color:var(--red)}
+.settingsgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;align-items:start}.settingsgrid .card{margin:0}
+.settingsgrid .afields{display:flex;flex-direction:column;align-items:stretch;gap:8px;margin-top:8px}
+.settingsgrid .service span{display:flex;flex-direction:column;gap:2px}.settingsgrid .service small{font-size:11px;opacity:.6}
+@media(max-width:700px){.settingsgrid{grid-template-columns:1fr}}
