@@ -1,0 +1,18 @@
+.tick{display:block;fill:none;stroke:#168a47;stroke-width:4;stroke-linecap:round;stroke-linejoin:round;overflow:visible;animation:tickpop .35s ease .75s both}
+.tick circle,.tick path{stroke-dasharray:1;animation:tickdraw .5s ease both}
+.tick path{animation:tickdraw .35s ease .45s both}
+.tick circle.halo{stroke-width:2;stroke-dasharray:none;transform-origin:26px 26px;animation:tickhalo .7s ease .75s both}
+.okcheck{display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 0 10px;color:#168a47;font-weight:800;font-size:13px}
+.okcheck b{animation:tickfade .3s ease .7s both}
+.casepop{position:absolute;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;padding:28px;background:#0008;animation:tickfade .25s ease both}
+.casepop>div{width:100%;max-width:320px;padding:22px 18px 16px;border-radius:24px;background:#fff;color:#1d1d21;text-align:center;animation:caserise .35s cubic-bezier(.2,1.4,.4,1) both}
+.casepop .tick,.casepop .icy{margin:0 auto 10px}.casepop h3{margin:0 0 6px}.casepop p{margin:0 0 14px;font-size:13px;opacity:.75;line-height:1.45}
+.casepop .icy{display:block;width:56px;height:56px;color:#2f56b0;animation:icyspin 1.2s ease both}
+html[data-theme=dark] .casepop>div{background:#1f1f24;color:#f4f4f5}
+@keyframes tickdraw{from{stroke-dashoffset:1;opacity:0}1%{opacity:1}to{stroke-dashoffset:0}}
+@keyframes tickpop{50%{transform:scale(1.14)}}
+@keyframes tickhalo{0%{opacity:0;transform:scale(1)}20%{opacity:.7}100%{opacity:0;transform:scale(1.45)}}
+@keyframes tickfade{from{opacity:0}}
+@keyframes caserise{from{opacity:0;transform:translateY(30px) scale(.92)}}
+@keyframes icyspin{from{transform:rotate(-180deg) scale(.3);opacity:0}}
+@media(prefers-reduced-motion:reduce){.tick,.tick circle,.tick path,.tick circle.halo,.okcheck b,.casepop,.casepop>div,.casepop .icy{animation:none}.tick circle.halo{display:none}}

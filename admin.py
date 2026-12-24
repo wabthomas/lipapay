@@ -1,0 +1,259 @@
+"""Administrator actions and the records behind the admin screens. Mixed into the app in server.py.
+An account with no `perms` is the owner; other staff may only use the sections they were given."""
+import json
+
+DEFAULT_FEES = {"mobile_bp": 150, "mobile_min": 50, "bill_flat": 25, "airtime_bp": 100}   # bp = 1/100 of 1%; amounts in US cents
+FEE_LIMIT = 1000                                   # 10% or $10
+SECTIONS = ["Payment services", "Ratings", "Support messages", "Customers", "KYC verification", "Wallet management",
+            "Transactions", "Transfers & payouts", "Merchants", "Agents", "Payment providers", "Settlements",
+            "Fees & tariffs", "Exchange rates", "Offers & campaigns", "Fraud & disputes", "Reports & analytics",
+            "Audit logs", "System messages"]     # "Staff & permissions" stays with the owner
+OFFERS = [("CITY01", "Rewards on eligible purchases", "Shop, pay at the counter and collect rewards."),
+          ("COFFEE", "10% off your next order", "Pay once, get 10% off the order after."),
+          ("TECHZN", "Save $5 on accessories", "Buy an accessory and save five dollars.")]
+# which screens need which records
+NEEDS = {"customers": ["Customers", "Wallet management", "System messages", "KYC verification"],
+         "merchants": ["Merchants", "Settlements", "Offers & campaigns"],
+         "txs": ["Customers", "Transactions", "Transfers & payouts", "Reports & analytics", "Fraud & disputes", "Payment providers"],
+         "agents": ["Agents"], "staff": [], "ratings": ["Ratings"], "support": ["Support messages"], "settlements": ["Settlements"],
+         "offers": ["Offers & campaigns"], "messages": ["System messages"], "audit": ["Audit logs"], "fees": ["Fees & tariffs"]}
+ACTIONS = {"account_status": ("Customers", "Agents", "Wallet management"), "unlock": ("Customers",), "message": ("Customers", "System messages"),
+           "support_reply": ("Support messages",), "support_status": ("Support messages",), "kyc_revoke": ("KYC verification",),
+           "merchant_status": ("Merchants",), "settle": ("Settlements",), "agent_float": ("Agents",), "fees": ("Fees & tariffs",),
+           "offer_save": ("Offers & campaigns",), "offer_toggle": ("Offers & campaigns",), "offer_delete": ("Offers & campaigns",),
+           "services_all": ("Payment services",), "staff_add": ()}
+
+
+class Admin:
+    def admin_tables(self):
+        self.db.executescript("""
+        CREATE TABLE IF NOT EXISTS merchants_off(code TEXT PRIMARY KEY);
+        CREATE TABLE IF NOT EXISTS offers(id INTEGER PRIMARY KEY, merchant TEXT, title TEXT, detail TEXT, active INTEGER);
+        CREATE TABLE IF NOT EXISTS settlements(id INTEGER PRIMARY KEY, at REAL, code TEXT, usd INTEGER, cdf INTEGER, bank_ref TEXT, who TEXT);
+        """)
+        for table, column, kind in (("users", "status", "TEXT DEFAULT 'active'"), ("users", "perms", "TEXT"),
+                                    ("support", "status", "TEXT DEFAULT 'open'"), ("support", "reply", "TEXT")):
+            if column not in [c["name"] for c in self.db.execute(f"PRAGMA table_info({table})")]:
+                self.db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
+        if not self.one("SELECT 1 FROM settings WHERE key='offers'"):
+            for code, title, detail in OFFERS:
+                self.run("INSERT INTO offers(merchant,title,detail,active) VALUES(?,?,?,1)", code, title, detail)
+            self.run("INSERT INTO settings VALUES('offers','seeded')")
+
+    def fees(self):
+        row = self.one("SELECT value FROM settings WHERE key='fees'")
+        return json.loads(row["value"]) if row else dict(DEFAULT_FEES)
+
+    def offers(self, only_active=True):
+        rows = self.run("SELECT * FROM offers" + (" WHERE active=1" if only_active else "") + " ORDER BY id").fetchall()
+        return [dict(r) for r in rows]
+
+    def merchant_off(self, code):
+        return bool(self.one("SELECT 1 FROM merchants_off WHERE code=?", code))
+
+    @staticmethod
+    def perms_of(user):
+        return None if user["perms"] is None else json.loads(user["perms"])
+
+    def require_admin(self, user, *sections):
+        """The owner may do anything; other staff need one of the sections. No sections: owner only."""
+        if user["role"] != "admin":
+            raise self.error("Administrators only.", 403)
+        perms = self.perms_of(user)
+        if perms is not None and not set(sections) & set(perms):
+            raise self.error("Your staff account does not have this permission.", 403)
+
+    def require_can_pay(self, user):
+        if user["status"] != "active":
+            raise self.error("Payments from your account are paused. Contact support.", 403)
+
+    def admin_data(self, user):
+        q = lambda sql, *a: [dict(r) for r in self.run(sql, *a).fetchall()]
+        now = self.clock()
+        people = q("SELECT u.*, k.status kyc FROM users u LEFT JOIN kyc k ON k.user_id=u.id ORDER BY u.id")
+        person = lambda u: {"id": u["id"], "name": u["name"], "phone": u["phone"], "status": u["status"], "locked": u["locked"] > now,
+                            "usd": self.balance(f"wallet:{u['id']}"), "cdf": self.balance(f"wallet:{u['id']}:CDF")}
+        data = {
+            "customers": [{**person(u), "email": u["email"], "kyc": u["kyc"] or "none"} for u in people if u["role"] == "customer"],
+            "agents": [person(u) for u in people if u["role"] == "agent"],
+            "staff": [{**person(u), "role": u["role"], "perms": self.perms_of(u)} for u in people if u["role"] != "customer"],
+            "merchants": [{"code": c, "name": n, "active": not self.merchant_off(c), "usd": self.balance(f"merchant:{c}"),
+                           "cdf": self.balance(f"merchant:{c}:CDF")} for c, n in self.MERCHANTS.items()],
+            "txs": q("SELECT t.ref, t.created, u.name customer, u.phone, t.party_name party, t.party account, t.kind, t.provider, t.amount, "
+                     "t.fee, t.currency, t.status FROM tx t JOIN users u ON u.id=t.user_id WHERE kind NOT IN ('topup','received') "
+                     "AND NOT (kind LIKE 'cash%' AND u.role='customer') ORDER BY t.id DESC LIMIT 500"),
+            "ratings": q("SELECT r.at, u.name, r.stars, r.comment FROM ratings r JOIN users u ON u.id=r.user_id ORDER BY r.at DESC LIMIT 200"),
+            "support": q("SELECT s.id, s.created at, u.name, u.phone, s.topic, s.ref, s.message, s.status, s.reply FROM support s "
+                         "JOIN users u ON u.id=s.user_id ORDER BY s.id DESC LIMIT 200"),
+            "settlements": q("SELECT * FROM settlements ORDER BY id DESC LIMIT 100"),
+            "offers": self.offers(False),
+            "messages": q("SELECT m.id, m.created at, m.title, m.body, u.name AS to_name FROM messages m LEFT JOIN users u ON u.id=m.user_id ORDER BY m.id DESC LIMIT 100"),
+            "audit": q("SELECT a.at, u.name, a.action FROM audit a JOIN users u ON u.id=a.user_id ORDER BY a.id DESC LIMIT 300"),
+            "fees": self.fees(),
+        }
+        perms = self.perms_of(user)
+        if perms is not None:
+            data = {k: v if set(NEEDS[k]) & set(perms) else ({} if k == "fees" else []) for k, v in data.items()}
+        return {**data, "perms": perms, "sections": SECTIONS}
+
+    def admin_do(self, admin, b):
+        action = b.get("action")
+        if action not in ACTIONS:
+            raise self.error("Unknown action.")
+        self.require_admin(admin, *ACTIONS[action])
+        getattr(self, "do_" + action)(admin, b)
+        return {}
+
+    def _text(self, b, key, low, high, label):
+        value = str(b.get(key) or "").strip()
+        if not low <= len(value) <= high:
+            raise self.error(f"{label}: enter {low} to {high} characters.")
+        return value
+
+    def _account(self, b, roles=("customer", "agent", "merchant", "admin")):
+        user = self.one("SELECT * FROM users WHERE id=?", b.get("id"))
+        if not user or user["role"] not in roles:
+            raise self.error("Unknown account.")
+        return user
+
+    def do_account_status(self, admin, b):
+        user, status = self._account(b), b.get("status")
+        if status not in ("active", "frozen", "blocked"):
+            raise self.error("Unknown status.")
+        if user["role"] == "admin":                       # staff accounts: owner only, and never the owner
+            self.require_admin(admin)
+            if user["perms"] is None:
+                raise self.error("The owner account cannot be changed.")
+        self.run("UPDATE users SET status=? WHERE id=?", status, user["id"])
+        if status == "blocked":
+            self.run("DELETE FROM sessions WHERE user_id=?", user["id"])
+        if user["role"] == "customer" and status != "blocked":
+            self.tell(user["id"], "Payments paused" if status == "frozen" else "Your account is active",
+                      "Payments from your account are paused. Contact support." if status == "frozen" else "You can use your account again.")
+        self.log(admin, f"Account {status}: {user['name']}")
+
+    def do_unlock(self, admin, b):
+        user = self._account(b)
+        self.run("UPDATE users SET fails=0, locked=0 WHERE id=?", user["id"])
+        self.log(admin, f"PIN lock cleared: {user['name']}")
+
+    def do_message(self, admin, b):
+        title, body = self._text(b, "title", 3, 60, "Title"), self._text(b, "body", 5, 400, "Message")
+        user = self._account(b, ("customer",)) if b.get("id") else None
+        if not user:
+            self.require_admin(admin, "System messages")
+        self.tell(user["id"] if user else None, title, body)
+        self.log(admin, f"Message to {user['name'] if user else 'all customers'}: {title}")
+
+    def _ticket(self, b):
+        row = self.one("SELECT * FROM support WHERE id=?", b.get("id"))
+        if not row:
+            raise self.error("Unknown message.")
+        return row
+
+    def do_support_reply(self, admin, b):
+        row, reply = self._ticket(b), self._text(b, "reply", 2, 400, "Reply")
+        self.run("UPDATE support SET reply=?, status='answered' WHERE id=?", reply, row["id"])
+        self.tell(row["user_id"], "Reply from support", reply)
+        self.log(admin, f"Replied to support message {row['id']}")
+
+    def do_support_status(self, admin, b):
+        row, status = self._ticket(b), b.get("status")
+        if status not in ("open", "closed"):
+            raise self.error("Unknown status.")
+        self.run("UPDATE support SET status=? WHERE id=?", status, row["id"])
+        self.log(admin, f"Support message {row['id']} {status}")
+
+    def do_kyc_revoke(self, admin, b):
+        user, reason = self._account(b, ("customer",)), self._text(b, "reason", 5, 200, "Reason")
+        if not self.run("UPDATE kyc SET status='rejected', reason=?, decided=? WHERE user_id=? AND status='verified'",
+                        reason, self.clock(), user["id"]).rowcount:
+            raise self.error("This customer is not verified.")
+        self.log(admin, f"Identity verification removed: {user['name']}")
+
+    def _merchant(self, code):
+        if code not in self.MERCHANTS:
+            raise self.error("Unknown merchant.")
+        return code
+
+    def do_merchant_status(self, admin, b):
+        code = self._merchant(b.get("code"))
+        if type(b.get("active")) is not bool:
+            raise self.error("Unknown status.")
+        self.run("DELETE FROM merchants_off WHERE code=?" if b["active"] else "INSERT OR IGNORE INTO merchants_off VALUES(?)", code)
+        self.log(admin, f"Merchant {'activated' if b['active'] else 'suspended'}: {self.MERCHANTS[code]}")
+
+    def do_settle(self, admin, b):
+        code, bank_ref = self._merchant(b.get("code")), self._text(b, "bank_ref", 4, 40, "Bank reference")
+        usd, cdf = self.balance(f"merchant:{code}"), self.balance(f"merchant:{code}:CDF")
+        if usd <= 0 and cdf <= 0:
+            raise self.error("There is nothing to settle.")
+        for suffix, amount in (("", usd), (":CDF", cdf)):
+            if amount > 0:
+                for name, delta in ((f"merchant:{code}", -amount), (f"bank:{code}", amount)):
+                    self.run("INSERT INTO ledger(tx_id,account,delta) VALUES(0,?,?)", name + suffix, delta)
+        self.run("INSERT INTO settlements(at,code,usd,cdf,bank_ref,who) VALUES(?,?,?,?,?,?)",
+                 self.clock(), code, max(usd, 0), max(cdf, 0), bank_ref, admin["name"])
+        self.log(admin, f"Settled {self.MERCHANTS[code]} ({bank_ref})")
+
+    def do_agent_float(self, admin, b):
+        user, amount = self._account(b, ("agent",)), b.get("amount")
+        reference = self._text(b, "reference", 4, 40, "Reference")
+        if type(amount) is not int or not 100 <= amount <= 1_000_000:
+            raise self.error("Enter an amount from $1 to $10,000.")
+        for name, delta in ((f"wallet:{user['id']}", amount), ("bank:float", -amount)):
+            self.run("INSERT INTO ledger(tx_id,account,delta) VALUES(0,?,?)", name, delta)
+        self.log(admin, f"Added ${amount / 100:,.2f} float to {user['name']} ({reference})")
+
+    def do_fees(self, admin, b):
+        fees = {k: b.get(k) for k in DEFAULT_FEES}
+        if not all(type(v) is int and 0 <= v <= FEE_LIMIT for v in fees.values()):
+            raise self.error("Percentages can be 0 to 10%, fixed fees $0 to $10.")
+        if fees != self.fees():
+            self.run("INSERT OR REPLACE INTO settings VALUES('fees',?)", json.dumps(fees))
+            self.tell(None, "Fees have changed", "See Fees & tariffs for the new prices.")
+            self.log(admin, "Changed the fee schedule")
+
+    def do_offer_save(self, admin, b):
+        code = self._merchant(b.get("merchant"))
+        title, detail = self._text(b, "title", 5, 60, "Offer"), self._text(b, "detail", 5, 120, "Details")
+        if b.get("id"):
+            if not self.run("UPDATE offers SET merchant=?, title=?, detail=? WHERE id=?", code, title, detail, b["id"]).rowcount:
+                raise self.error("Unknown offer.")
+        else:
+            self.run("INSERT INTO offers(merchant,title,detail,active) VALUES(?,?,?,1)", code, title, detail)
+        self.log(admin, f"Saved offer: {title}")
+
+    def do_offer_toggle(self, admin, b):
+        if not self.run("UPDATE offers SET active=? WHERE id=?", 1 if b.get("active") else 0, b.get("id")).rowcount:
+            raise self.error("Unknown offer.")
+        self.log(admin, f"Offer {b['id']} {'published' if b.get('active') else 'paused'}")
+
+    def do_offer_delete(self, admin, b):
+        if not self.run("DELETE FROM offers WHERE id=?", b.get("id")).rowcount:
+            raise self.error("Unknown offer.")
+        self.log(admin, f"Deleted offer {b['id']}")
+
+    def do_services_all(self, admin, b):
+        active = b.get("active")
+        if type(active) is not bool:
+            raise self.error("Unknown service.")
+        self.run("DELETE FROM services_off")
+        if not active:
+            for _, service, _ in self.SERVICES:
+                self.run("INSERT INTO services_off VALUES(?)", service)
+        self.tell(None, "Payments are available again" if active else "Payments are paused",
+                  "You can use all services again." if active else "We have paused payments for now.")
+        self.log(admin, "Resumed all services" if active else "Paused all services")
+
+    def do_staff_add(self, admin, b):
+        name, pin = self._text(b, "name", 2, 60, "Name"), str(b.get("pin") or "")
+        self.check_pin_format(pin)
+        phone, perms = self.phone_of(b.get("phone")), b.get("perms")
+        if not isinstance(perms, list) or not perms or not set(perms) <= set(SECTIONS):
+            raise self.error("Choose at least one section.")
+        if self.one("SELECT 1 FROM users WHERE phone=?", phone):
+            raise self.error("This number already has an account.")
+        uid = self.add_user(phone, name, pin, role="admin")
+        self.run("UPDATE users SET perms=? WHERE id=?", json.dumps(perms), uid)
+        self.log(admin, f"Added staff account: {name}")

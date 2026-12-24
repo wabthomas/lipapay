@@ -1,0 +1,7 @@
+{
+  "appId": "com.lipapay.app",
+  "appName": "LIPAPay",
+  "webDir": "www",
+  "backgroundColor": "#1c1b20",
+  "android": {"adjustMarginsForEdgeToEdge": "auto"}
+}

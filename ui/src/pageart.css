@@ -1,0 +1,23 @@
+.pstar{fill:#ffc445;stroke:#ffc445;stroke-width:2;animation:pstar 3.6s ease infinite both;animation-delay:calc(var(--i)*.22s)}
+.lghero .eyes{stroke-width:5}
+.hand{transform-origin:160px 65px;animation:handturn 4s linear infinite reverse;stroke:#ff5a62}.hand.slow{animation-duration:24s;stroke:#fff}
+.pin{fill:#ff5a62;stroke:none}
+.flow{animation:flowin 2.2s ease-in-out infinite}.flow.in{stroke:#4ccf85}.flow.out{stroke:#ff5a62;animation-name:flowout}
+.stars button.on svg{animation:starpick .45s cubic-bezier(.2,1.6,.4,1)}
+.ratesum b{animation:starpick .6s ease}.ratesum span{display:inline-block;animation:starshine .9s ease .2s both}
+#view .screen [data-tx]{animation:rowin .4s ease both}
+#view .screen [data-tx]:nth-of-type(2){animation-delay:.07s}#view .screen [data-tx]:nth-of-type(3){animation-delay:.14s}
+#view .screen [data-tx]:nth-of-type(4){animation-delay:.21s}#view .screen [data-tx]:nth-of-type(n+5){animation-delay:.28s}
+.histsum{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 12px}
+.histsum div{padding:10px 12px;border-radius:16px;background:#168a4714;animation:rowin .4s ease .2s both}.histsum div+div{background:#d7192012}
+.histsum small{display:block;font-size:11px;opacity:.7}.histsum b{font-size:17px;color:#168a47}.histsum div+div b{color:#d71920}
+@keyframes pstar{0%{opacity:.18;transform:scale(.6)}12%{opacity:1;transform:scale(1.25)}20%,80%{opacity:1;transform:scale(1)}100%{opacity:.18;transform:scale(.6)}}
+@keyframes handturn{to{transform:rotate(360deg)}}
+@keyframes flowin{50%{transform:translateY(8px)}}@keyframes flowout{50%{transform:translateY(-8px)}}
+@keyframes starpick{50%{transform:scale(1.35) rotate(12deg)}}
+@keyframes starshine{from{opacity:0;transform:scale(.4)}}
+@keyframes rowin{from{opacity:0;transform:translateX(-14px)}}
+@media(prefers-reduced-motion:reduce){.pstar,.hand,.flow,.stars button.on svg,.ratesum b,.ratesum span,#view .screen [data-tx],.histsum div{animation:none}}
+#view .screen>.curswitch{width:max-content;margin:0 0 10px;background:#8882}
+#view .screen>.curswitch button{color:inherit}
+#view .screen>.curswitch button[aria-pressed=true]{background:var(--red);color:#fff}

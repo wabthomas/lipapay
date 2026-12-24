@@ -1,0 +1,21 @@
+.lghero.about b{font-size:26px}
+.lghero svg.paymap{max-width:250px;stroke-width:.8;border-radius:16px;margin-bottom:8px}
+.paymap .outside{fill:#ffffff0a;stroke:#ffffff1f}
+.paymap .nation{fill:#ffffff24;stroke:#1d1d21;stroke-width:1;animation:nation 3.6s ease infinite;animation-delay:calc(var(--i)*.45s + 2s)}
+.paymap .nation.home{fill:#d71920;stroke:#ff8a8f;animation:none}
+.paymap .route{stroke:#ffffff73;stroke-width:1;stroke-dasharray:3 4;animation:route 1.4s linear infinite}
+.paymap .place{fill:#fff;stroke:none}.paymap .hub{fill:#fff;stroke:none}
+.paymap .money circle{fill:#ffc445;stroke:#1d1d21;stroke-width:1}.paymap .money.back circle{fill:#4ccf85}
+.paymap .money text{fill:#1d1d21;font-size:8px;font-weight:800}
+.paymap text.code{font-size:8px;font-weight:700;opacity:.85}.paymap text.code.big{font-size:11px;opacity:1}
+.ping{fill:none;stroke:#ffc445;stroke-width:1.2;opacity:0;animation:ping 3.6s ease-out infinite}
+.lghero.about small.soon{margin-top:6px;font-size:11px;color:#ffc445;opacity:1}
+.aboutrow{animation:aboutin .5s ease both}.aboutrow:nth-of-type(3){animation-delay:.15s}.aboutrow:nth-of-type(4){animation-delay:.3s}.aboutrow:nth-of-type(5){animation-delay:.45s}
+.aboutrow i svg path,.aboutrow i svg circle{stroke-dasharray:60;animation:aboutdraw 3.5s ease infinite}
+@keyframes route{to{stroke-dashoffset:-100}}
+@keyframes ping{0%{opacity:.9;transform:scale(.5)}35%,100%{opacity:0;transform:scale(2.4)}}
+@keyframes nation{0%,8%{fill:#ffc44566}40%,100%{fill:#ffffff24}}
+@keyframes aboutin{from{opacity:0;transform:translateX(-18px)}}
+@keyframes aboutdraw{0%{stroke-dashoffset:60}30%,100%{stroke-dashoffset:0}}
+@media(prefers-reduced-motion:reduce){.paymap .nation,.paymap .route,.aboutrow,.aboutrow i svg path,.aboutrow i svg circle{animation:none}.paymap .money,.ping{display:none}}
+.lghero.about+p{margin:0 0 14px;line-height:1.55;font-size:14px}

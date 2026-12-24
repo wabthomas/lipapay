@@ -1,0 +1,21 @@
+/* animated banner at the top of Help and Terms */
+.lghero{margin:0 0 14px;padding:14px 12px 16px;border-radius:22px;background:#1d1d21;color:#fff;text-align:center;overflow:hidden;animation:lgin .45s ease both}
+.lghero svg{display:block;width:100%;max-width:320px;height:auto;margin:0 auto 6px;fill:none;stroke:#fff;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.lghero b{display:block;font-size:17px}.lghero small{display:block;margin-top:2px;font-size:12px;opacity:.7}
+.lghero .draw{stroke-dasharray:1;animation:lgdraw 1.2s ease both}.lghero .red{stroke:#ff5a62}
+.lghero text{fill:#fff;stroke:none;font:800 24px system-ui;text-anchor:middle}
+.mic{fill:#ff5a62;stroke:none;animation:lgblink 1.4s ease-in-out infinite}
+.wave{stroke:#ff5a62;animation:lgblink 1.6s ease-in-out infinite}.wave.late{animation-delay:.35s}
+.bubble{animation:lgfloat 3s ease-in-out infinite}.bubble.ask path{fill:#d71920;stroke:none}.bubble.answer path{fill:#ffffff1f;stroke:none}.bubble.answer{animation-delay:-1.5s}
+.dot{fill:#fff;stroke:none;animation:lgblink 1.2s ease-in-out infinite;animation-delay:calc(var(--i)*.2s)}
+.lghero .write{stroke:#9a9aa3;stroke-dasharray:1;animation:lgwrite 5s ease infinite both;animation-delay:calc(var(--i)*.4s + .6s)}
+.seal{transform-origin:208px 96px;animation:lgstamp 5s ease infinite both;animation-delay:2.2s}.seal>path:first-child{fill:#d71920;stroke:#d71920}
+.seal .tick{stroke-width:5;stroke-dasharray:1;animation:lgwrite 5s ease infinite both;animation-delay:2.6s}
+.side{animation:lgfloat 3s ease-in-out infinite;stroke:#ff5a62}.side.s2{animation-delay:-1.5s}
+@keyframes lgin{from{opacity:0;transform:translateY(10px)}}
+@keyframes lgdraw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes lgwrite{0%{stroke-dashoffset:1}18%,100%{stroke-dashoffset:0}}
+@keyframes lgstamp{0%{opacity:0;transform:scale(1.7)}8%{opacity:1;transform:scale(.92)}12%,92%{opacity:1;transform:scale(1)}100%{opacity:0}}
+@keyframes lgblink{50%{opacity:.25}}
+@keyframes lgfloat{50%{transform:translateY(-6px)}}
+@media(prefers-reduced-motion:reduce){.lghero,.lghero *{animation:none!important}}

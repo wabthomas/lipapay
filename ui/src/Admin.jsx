@@ -1,0 +1,244 @@
+import {useState} from "react";
+import {Download, Search} from "lucide-react";
+import {api, cents, portalToken, usd} from "./lib.js";
+import "./admin.css";
+
+const act = (action, body = {}) => api("admin/do", {action, ...body}, portalToken);
+const money = (v, c) => c === "CDF" ? `${v.toLocaleString("en-US")} CDF` : usd(v);
+const both = (d, f) => usd(d) + (f ? ` + ${f.toLocaleString("en-US")} CDF` : "");
+const sum = (rows, key = "amount") => both(...["USD", "CDF"].map(c => rows.filter(x => x.currency === c).reduce((s, x) => s + x[key], 0)));
+const when = s => new Date(s * 1000).toLocaleString("en-GB", {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"});
+const words = s => String(s).replace(/_/g, " ");
+const TONE = {active: "ok", succeeded: "ok", verified: "ok", answered: "ok", pending: "wait", frozen: "wait", open: "wait", failed: "bad", blocked: "bad", rejected: "bad", suspended: "bad", paused: "bad", closed: "", none: ""};
+const State = ({v}) => <span className={"state " + (TONE[v] || "")}>{words(v)}</span>;
+const href = page => "#" + (window.__OFFLINE__ ? "portal/" : "") + encodeURIComponent(page);
+
+// spreadsheet file of exactly the rows on screen; text that a spreadsheet would run as a formula is defused
+function exportCsv(name, columns, rows) {
+  const cell = v => { const s = String(v ?? ""); return `"${(/^[=+@]/.test(s) || /^-[^\d$]/.test(s) ? "'" + s : s).replace(/"/g, '""')}"` };
+  const url = URL.createObjectURL(new Blob(["\ufeff" + [columns, ...rows].map(r => r.map(cell).join(",")).join("\n")], {type: "text/csv"}));
+  Object.assign(document.createElement("a"), {href: url, download: `lipapay-${name}.csv`}).click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// searchable, filterable list; a row opens its details and actions underneath
+function Table({name, columns, rows, cells, filters, detail, id = r => r.id ?? r.ref}) {
+  const [q, setQ] = useState(""), [filter, setFilter] = useState(0), [open, setOpen] = useState(null), [limit, setLimit] = useState(25);
+  const list = rows.filter(r => (!filters || filters[filter][1](r)) && (!q || JSON.stringify(Object.values(r)).toLowerCase().includes(q.toLowerCase()) || cells(r).join(" ").toLowerCase().includes(q.toLowerCase())));
+  return (
+    <div className="card">
+      <div className="tools">
+        <label className="find"><Search size={15} /><input type="search" aria-label={`Search ${name}`} placeholder="Search" value={q} onChange={e => setQ(e.target.value)} /></label>
+        {filters && <div className="chips">{filters.map(([label, test], i) => <button key={label} type="button" aria-pressed={i === filter} onClick={() => { setFilter(i); setOpen(null) }}>{label} <i>{rows.filter(test).length}</i></button>)}</div>}
+        <button type="button" className="mini" data-export="" onClick={() => exportCsv(name, columns, list.map(cells))}><Download size={14} />Export</button>
+      </div>
+      <div className="scroll"><table>
+        <thead><tr>{columns.map(c => <th key={c}>{c}</th>)}</tr></thead>
+        <tbody>
+          {list.slice(0, limit).flatMap(r => {
+            const key = id(r), row = <tr key={key} className={detail ? "tap" : ""} data-row={key} tabIndex={detail ? 0 : undefined}
+              onClick={detail && (() => setOpen(open === key ? null : key))} onKeyDown={detail && (e => { if (e.key === "Enter") setOpen(open === key ? null : key) })}>
+              {cells(r).map((c, j) => <td key={j}>{c in TONE ? <State v={c} /> : c}</td>)}</tr>;
+            return open === key ? [row, <tr key={key + "-d"} className="detail"><td colSpan={columns.length}><div>{detail(r)}</div></td></tr>] : [row];
+          })}
+          {!list.length && <tr><td colSpan={columns.length}>Nothing to show.</td></tr>}
+        </tbody>
+      </table></div>
+      {list.length > limit && <button type="button" className="mini" onClick={() => setLimit(limit + 50)}>Show more ({list.length - limit})</button>}
+    </div>
+  );
+}
+
+// a button that asks to be tapped a second time before doing anything serious
+function Act({children, run, danger, confirm, ...rest}) {
+  const [armed, setArmed] = useState(false);
+  return <button type="button" className={"mini" + (danger ? " danger" : "") + (armed ? " armed" : "")} {...rest} onBlur={() => setArmed(false)}
+    onClick={e => { e.stopPropagation(); if ((danger || confirm) && !armed) return setArmed(true); setArmed(false); run() }}>{armed ? "Tap again to confirm" : children}</button>;
+}
+
+// a small form; fields: [name, label, type, initial, options]
+function Fields({fields, label, onSubmit, name}) {
+  const initial = () => Object.fromEntries(fields.map(([k, , , v]) => [k, v ?? ""]));
+  const [values, setValues] = useState(initial);
+  const set = (k, v) => setValues({...values, [k]: v});
+  const submit = async e => { e?.preventDefault(); if (await onSubmit(values)) setValues(initial()) };
+  return (
+    <form className="afields" data-form={name} onSubmit={submit}>
+      {fields.map(([k, text, type = "text", , options]) => <label key={k}><span>{text}</span>
+        {options ? <select name={k} value={values[k]} onChange={e => set(k, e.target.value)}>{options.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select>
+          : <input name={k} type={type} value={values[k]} onChange={e => set(k, e.target.value)} />}</label>)}
+      <button type="button" className="mini solid" onClick={submit}>{label}</button>
+    </form>
+  );
+}
+
+const Stats = ({items}) => <div className="stats">{items.map(([label, value, page]) => page
+  ? <a className="card" key={label} href={href(page)}><span>{label}</span><b>{value}</b></a>
+  : <div className="card" key={label}><span>{label}</span><b>{value}</b></div>)}</div>;
+const Card = ({title, children}) => <div className="card">{title && <h3>{title}</h3>}{children}</div>;
+const Info = ({rows}) => <dl className="info">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>;
+const Bars = ({rows}) => <div className="bars">{rows.map(([label, value, text]) => { const max = Math.max(1, ...rows.map(r => r[1]));
+  return <div key={label}><span>{label}</span><i><b style={{width: 100 * value / max + "%"}} /></i><em>{text ?? value}</em></div> })}</div>;
+
+const TX_COLUMNS = ["Reference", "Date", "Customer", "Party", "Type", "Amount", "Fee", "Status"];
+const txCells = t => [t.ref, when(t.created), t.customer, t.party, words(t.kind), money(t.amount, t.currency), money(t.fee, t.currency), t.status];
+const STATUS_FILTERS = [["All", () => true], ["Succeeded", t => t.status === "succeeded"], ["Pending", t => t.status === "pending"], ["Failed", t => t.status === "failed"]];
+const TxTable = ({rows, name}) => <Table name={name} columns={TX_COLUMNS} rows={rows} cells={txCells} filters={STATUS_FILTERS}
+  detail={t => <Info rows={[["Customer phone", t.phone], ["Account / code", t.account], ["Provider", t.provider], ["Currency", t.currency], ["Total taken", money(t.amount + t.fee, t.currency)]]} />} />;
+
+const PROVIDERS = [["airtel", "Airtel Money"], ["orange", "Orange Money"], ["mpesa", "Vodacom M-Pesa"], ["afrimoney", "Afrimoney"]];
+
+function Message({customers, run, one}) {
+  return <Fields name="message" label={one ? "Send to this customer" : "Send message"} onSubmit={v => run("message", {id: one || Number(v.id) || null, title: v.title, body: v.body}, "Message sent.")}
+    fields={[...(one ? [] : [["id", "To", "text", "", [["", "All customers"], ...customers.map(c => [c.id, `${c.name} · ${c.phone}`])]]]), ["title", "Title"], ["body", "Message"]]} />;
+}
+
+function Accounts({c, run, noun = "account"}) {
+  return <div className="acts">
+    {c.status !== "active" && <Act data-do="activate" run={() => run("account_status", {id: c.id, status: "active"}, `${c.name}: active.`)}>Reactivate {noun}</Act>}
+    {c.status === "active" && <Act data-do="freeze" confirm run={() => run("account_status", {id: c.id, status: "frozen"}, `${c.name}: payments paused.`)}>Freeze payments</Act>}
+    {c.status !== "blocked" && <Act data-do="block" danger run={() => run("account_status", {id: c.id, status: "blocked"}, `${c.name}: blocked and signed out.`)}>Block sign-in</Act>}
+    {c.locked && <Act data-do="unlock" run={() => run("unlock", {id: c.id}, "PIN lock cleared.")}>Clear PIN lock</Act>}
+  </div>;
+}
+
+const PAGES = {
+  "Overview": ({data, extra, run}) => {
+    const ok = data.txs.filter(t => t.status === "succeeded"), done = data.txs.filter(t => t.status !== "pending");
+    const revenue = ok.filter(t => t.fee);
+    const days = Array.from({length: 7}, (_, i) => { const d = new Date(Date.now() - (6 - i) * 864e5); return [d.toLocaleDateString("en-GB", {weekday: "short", day: "numeric"}), ok.filter(t => new Date(t.created * 1000).toDateString() === d.toDateString()).length] });
+    const tasks = [["Pending payments", data.txs.filter(t => t.status === "pending").length, "Transactions"], ["Identity checks waiting", extra.kycPending, "KYC verification"],
+      ["Open wrong-transfer cases", extra.disputesOpen, "Fraud & disputes"], ["Unanswered support messages", data.support.filter(s => s.status === "open").length, "Support messages"],
+      ["Accounts frozen or blocked", data.customers.filter(c => c.status !== "active").length, "Customers"]].filter(x => extra.names.includes(x[2]));
+    return <>
+      <Stats items={[["Customers", data.customers.length, extra.names.includes("Customers") && "Customers"], ["Transaction volume", sum(ok), extra.names.includes("Transactions") && "Transactions"],
+        ["Success rate", done.length ? `${(100 * ok.length / done.length).toFixed(1)}%` : "—"], ["Fee revenue", sum(revenue, "fee"), extra.names.includes("Reports & analytics") && "Reports & analytics"]]} />
+      <Card title="Needs attention">{tasks.map(([name, n, page]) => <a key={name} className="task" href={href(page)} data-task={page}><span>{name}</span><b className={n ? "on" : ""}>{n}</b></a>)}</Card>
+      <Card title="Successful payments, last 7 days"><Bars rows={days} /></Card>
+    </>;
+  },
+  "Customers": ({data, run}) => <Table name="customers" rows={data.customers} columns={["Name", "Phone", "USD", "CDF", "Identity", "Status"]}
+    cells={c => [c.name, c.phone, usd(c.usd), money(c.cdf, "CDF"), c.kyc, c.status]}
+    filters={[["All", () => true], ["Active", c => c.status === "active"], ["Frozen", c => c.status === "frozen"], ["Blocked", c => c.status === "blocked"]]}
+    detail={c => <>
+      <Info rows={[["Email", c.email || "—"], ["Payments made", data.txs.filter(t => t.phone === c.phone).length], ["Volume", sum(data.txs.filter(t => t.phone === c.phone && t.status === "succeeded"))], ["PIN lock", c.locked ? "Locked" : "No"]]} />
+      <Accounts c={c} run={run} />
+      <Message one={c.id} run={run} />
+    </>} />,
+  "Wallet management": ({data, run}) => <>
+    <Stats items={[["Held in USD wallets", usd(data.customers.reduce((s, c) => s + c.usd, 0))], ["Held in CDF wallets", money(data.customers.reduce((s, c) => s + c.cdf, 0), "CDF")], ["Frozen wallets", data.customers.filter(c => c.status !== "active").length]]} />
+    <Table name="wallets" rows={data.customers} columns={["Customer", "Phone", "USD account", "CDF account", "Status"]} cells={c => [c.name, c.phone, usd(c.usd), money(c.cdf, "CDF"), c.status]}
+      detail={c => <><p className="sub">Freezing keeps the money in the wallet and stops payments out. Balances cannot be typed over: every change comes from a payment or a refund.</p><Accounts c={c} run={run} noun="wallet" /></>} />
+  </>,
+  "KYC verification": ({data, run, done, blocks}) => <>
+    {blocks}
+    {data.customers.some(c => c.kyc === "verified") && <Card title="Verified customers">{data.customers.filter(c => c.kyc === "verified").map(c => <div key={c.id} className="vrow"><b>{c.name} · {c.phone}</b>
+      <Fields name="revoke" label="Remove verification" fields={[["reason", "Reason (the customer sees it)"]]} onSubmit={v => run("kyc_revoke", {id: c.id, reason: v.reason}, `${c.name}: verification removed.`)} /></div>)}</Card>}
+  </>,
+  "Transactions": ({data}) => <><Stats items={[["Payments", data.txs.length], ["Successful volume", sum(data.txs.filter(t => t.status === "succeeded"))], ["Failed", data.txs.filter(t => t.status === "failed").length]]} /><TxTable name="transactions" rows={data.txs} /></>,
+  "Transfers & payouts": ({data}) => { const rows = data.txs.filter(t => t.kind === "transfer"), wallet = rows.filter(t => t.provider === "lipa");
+    return <><Stats items={[["LIPA transfers", wallet.length], ["Mobile money payouts", rows.length - wallet.length], ["Waiting for operator", rows.filter(t => t.status === "pending").length]]} /><TxTable name="transfers" rows={rows} /></> },
+  "Merchants": ({data, run}) => <Table name="merchants" id={m => m.code} rows={data.merchants} columns={["Code", "Name", "Payments", "Unsettled", "Status"]}
+    cells={m => [m.code, m.name, data.txs.filter(t => t.kind === "merchant" && t.account === m.code && t.status === "succeeded").length, both(m.usd, m.cdf), m.active ? "active" : "suspended"]}
+    detail={m => <><p className="sub">A suspended merchant cannot be paid. Money already owed stays until you settle it.</p>
+      <div className="acts"><Act data-do="merchant" danger={m.active} run={() => run("merchant_status", {code: m.code, active: !m.active}, `${m.name}: ${m.active ? "suspended" : "active"}.`)}>{m.active ? "Suspend merchant" : "Reactivate merchant"}</Act>
+        <a className="mini" href={href("Settlements")}>Settlements</a></div></>} />,
+  "Agents": ({data, run}) => <Table name="agents" rows={data.agents} columns={["Outlet", "Phone", "Float", "Status"]} cells={a => [a.name, a.phone, usd(a.usd), a.status]}
+    detail={a => <>
+      <Fields name="float" label="Add float" fields={[["amount", "Amount in USD", "text"], ["reference", "Cash or bank reference"]]}
+        onSubmit={v => { let amount; try { amount = cents(v.amount) } catch (e) { return run.fail(e.message) } return run("agent_float", {id: a.id, amount, reference: v.reference}, `${usd(amount)} added to ${a.name}.`) }} />
+      <Accounts c={a} run={run} noun="outlet" />
+    </>} />,
+  "Payment providers": ({data, extra, run}) => <div className="cards">{PROVIDERS.map(([id, name]) => {
+    const rows = data.txs.filter(t => t.provider === id), done = rows.filter(t => t.status !== "pending"), ok = rows.filter(t => t.status === "succeeded"), on = !extra.off.includes(id);
+    return <Card key={id} title={name}><State v={on ? "active" : "paused"} />
+      <Info rows={[["Connection", "Simulated"], ["Payments", rows.length], ["Success rate", done.length ? `${Math.round(100 * ok.length / done.length)}%` : "—"], ["Volume", sum(ok)]]} />
+      {extra.names.includes("Payment services") && <Act data-provider={id} danger={on} run={() => run.service(id, !on, name)}>{on ? "Pause provider" : "Resume provider"}</Act>}</Card>;
+  })}</div>,
+  "Settlements": ({data, run}) => <>
+    <div className="cards">{data.merchants.map(m => <Card key={m.code} title={m.name}><div className="rate">{both(m.usd, m.cdf)}</div><p className="sub">waiting to be paid to the merchant</p>
+      {m.usd > 0 || m.cdf > 0 ? <Fields name={"settle-" + m.code} label="Mark as settled" fields={[["bank_ref", "Bank transfer reference"]]} onSubmit={v => run("settle", {code: m.code, bank_ref: v.bank_ref}, `${m.name} settled.`)} />
+        : <p className="sub">Nothing to settle.</p>}</Card>)}</div>
+    <p className="sub">Send the bank transfer yourself, then record its reference here. No bank is connected.</p>
+    <Table name="settlements" rows={data.settlements} columns={["Date", "Merchant", "Amount", "Bank reference", "By"]} cells={s => [when(s.at), s.code, both(s.usd, s.cdf), s.bank_ref, s.who]} />
+  </>,
+  "Fees & tariffs": ({data, run}) => { const f = data.fees; return <>
+    <Card title="Change fees"><p className="sub">New prices apply to the next payment, and customers get a message.</p>
+      <Fields key={JSON.stringify(f)} name="fees" label="Save fees" fields={[["mobile_bp", "Mobile money payout (%)", "text", f.mobile_bp / 100], ["mobile_min", "Mobile money minimum ($)", "text", f.mobile_min / 100], ["bill_flat", "Bill payment ($)", "text", f.bill_flat / 100], ["airtime_bp", "Airtime & data (%)", "text", f.airtime_bp / 100]]}
+        onSubmit={async v => { const body = Object.fromEntries(Object.entries(v).map(([k, x]) => [k, String(x).trim() === "" ? -1 : Math.round(Number(String(x).replace(",", ".")) * 100)])); await run("fees", body, "Fees saved."); return false }} /></Card>
+    <Card title="What a customer pays on $100"><Info rows={[["LIPA transfer", "Free"], ["Mobile money payout", usd(Math.max(f.mobile_min, Math.floor((10000 * f.mobile_bp + 5000) / 10000)))], ["Bill payment", usd(f.bill_flat)], ["Airtime & data", usd(Math.floor((10000 * f.airtime_bp + 5000) / 10000))], ["Merchant payment", "Free"]]} /></Card>
+  </> },
+  "Offers & campaigns": ({data, run}) => { const options = data.merchants.map(m => [m.code, m.name]);
+    const form = (o, done) => <Fields name="offer" label={o.id ? "Save changes" : "Publish offer"} fields={[["merchant", "Merchant", "text", o.merchant || options[0]?.[0], options], ["title", "Offer", "text", o.title], ["detail", "How it works", "text", o.detail]]}
+      onSubmit={v => run("offer_save", {id: o.id, ...v}, done)} />;
+    return <>
+      <Card title="New offer">{form({}, "Offer published.")}</Card>
+      <Table name="offers" rows={data.offers} columns={["Merchant", "Offer", "Status"]} cells={o => [o.merchant, o.title, o.active ? "active" : "paused"]}
+        detail={o => <>{form(o, "Offer updated.")}<div className="acts"><Act data-do="toggle" run={() => run("offer_toggle", {id: o.id, active: !o.active}, o.active ? "Offer paused." : "Offer published.")}>{o.active ? "Pause" : "Publish"}</Act>
+          <Act data-do="delete" danger run={() => run("offer_delete", {id: o.id}, "Offer deleted.")}>Delete</Act></div></>} />
+      <p className="sub">Offers are shown to customers. Discounts are not yet applied to payments.</p>
+    </> },
+  "Fraud & disputes": ({data, blocks}) => <>{blocks}<h3>Declined payments</h3><TxTable name="declined" rows={data.txs.filter(t => t.status === "failed")} /></>,
+  "Reports & analytics": Reports,
+  "Ratings": ({data}) => { const n = data.ratings.length; return <>
+    <Stats items={[["Average", n ? (data.ratings.reduce((s, r) => s + r.stars, 0) / n).toFixed(1) : "—"], ["Ratings", n]]} />
+    <Card title="Spread"><Bars rows={[5, 4, 3, 2, 1].map(s => [`${s} star${s > 1 ? "s" : ""}`, data.ratings.filter(r => r.stars === s).length])} /></Card>
+    <Table name="ratings" id={r => r.name + r.at} rows={data.ratings} columns={["Date", "Name", "Stars", "Comment"]} cells={r => [when(r.at), r.name, `${r.stars} / 5`, r.comment || "—"]}
+      filters={[["All", () => true], ["4–5", r => r.stars > 3], ["3", r => r.stars === 3], ["1–2", r => r.stars < 3]]} />
+  </> },
+  "Support messages": ({data, run}) => <Table name="support" rows={data.support} columns={["Date", "Name", "Topic", "Message", "Status"]}
+    cells={s => [when(s.at), s.name, words(s.topic), s.message.length > 40 ? s.message.slice(0, 40) + "…" : s.message, s.status]}
+    filters={[["Open", s => s.status === "open"], ["Answered", s => s.status === "answered"], ["Closed", s => s.status === "closed"], ["All", () => true]]}
+    detail={s => <><p className="quote">“{s.message}”</p><p className="sub">{s.phone}{s.ref ? ` · ${s.ref}` : ""}</p>{s.reply && <p className="quote reply">{s.reply}</p>}
+      <Fields name="reply" label="Send reply" fields={[["reply", "Reply (arrives in the customer's notifications)"]]} onSubmit={v => run("support_reply", {id: s.id, reply: v.reply}, "Reply sent.")} />
+      <div className="acts"><Act data-do="close" run={() => run("support_status", {id: s.id, status: s.status === "closed" ? "open" : "closed"}, "Updated.")}>{s.status === "closed" ? "Reopen" : "Close"}</Act></div></>} />,
+  "Staff & permissions": ({data, run}) => <>
+    <AddStaff sections={data.sections} run={run} />
+    <Table name="staff" rows={data.staff} columns={["Name", "Phone", "Role", "Access", "Status"]}
+      cells={s => [s.name, s.phone, s.role === "admin" ? (s.perms ? "staff" : "owner") : s.role, s.role !== "admin" ? "Own portal" : s.perms ? `${s.perms.length} section${s.perms.length > 1 ? "s" : ""}` : "Everything", s.status]}
+      detail={s => s.role === "admin" && !s.perms ? <p className="sub">The owner account cannot be changed. Only the owner can decide refunds.</p>
+        : <>{s.perms && <p className="sub">{s.perms.join(", ")}</p>}<Accounts c={s} run={run} /></>} />
+  </>,
+  "Audit logs": ({data}) => <Table name="audit" id={a => a.at + a.action} rows={data.audit} columns={["Date", "Who", "Action"]} cells={a => [when(a.at), a.name, a.action]} />,
+  "System messages": ({data, run}) => <>
+    <Card title="Send a message"><Message customers={data.customers} run={run} /></Card>
+    <Table name="messages" id={m => m.id} rows={data.messages} columns={["Date", "To", "Title", "Message"]} cells={m => [when(m.at), m.to_name || "All customers", m.title, m.body]} />
+  </>,
+  "Payment services": ({blocks, run}) => <><div className="acts"><Act data-do="pause-all" danger run={() => run("services_all", {active: false}, "All services paused.")}>Pause all services</Act>
+    <Act data-do="resume-all" run={() => run("services_all", {active: true}, "All services resumed.")}>Resume all</Act></div>{blocks}</>,
+};
+
+function AddStaff({sections, run}) {
+  const [chosen, setChosen] = useState([]);
+  return <Card title="Add a staff member">
+    <div className="perms">{sections.map(s => <label key={s}><input type="checkbox" checked={chosen.includes(s)} onChange={() => setChosen(chosen.includes(s) ? chosen.filter(x => x !== s) : [...chosen, s])} />{s}</label>)}</div>
+    <Fields name="staff" label="Create account" fields={[["name", "Full name"], ["phone", "Mobile number"], ["pin", "Temporary 4-digit PIN", "password"]]}
+      onSubmit={async v => { const ok = await run("staff_add", {...v, perms: chosen}, `${v.name} can now sign in.`); if (ok) setChosen([]); return ok }} />
+  </Card>;
+}
+
+function Reports({data}) {
+  const [days, setDays] = useState(30);
+  const since = days === 1 ? new Date().setHours(0, 0, 0, 0) / 1000 : days ? Date.now() / 1000 - days * 86400 : 0;
+  const rows = data.txs.filter(t => t.created >= since), ok = rows.filter(t => t.status === "succeeded");
+  const groups = [...new Set(ok.map(t => `${t.kind}|${t.currency}`))].map(key => { const list = ok.filter(t => `${t.kind}|${t.currency}` === key); return {key, kind: words(list[0].kind), currency: list[0].currency, count: list.length,
+    volume: list.reduce((s, t) => s + t.amount, 0), fees: list.reduce((s, t) => s + t.fee, 0)} });
+  return <>
+    <div className="chips range">{[[1, "Today"], [7, "7 days"], [30, "30 days"], [0, "All time"]].map(([n, label]) => <button key={n} type="button" data-days={n} aria-pressed={days === n} onClick={() => setDays(n)}>{label}</button>)}</div>
+    <Stats items={[["Successful payments", ok.length], ["Volume", sum(ok)], ["Fee revenue", sum(ok, "fee")], ["Failed", rows.filter(t => t.status === "failed").length]]} />
+    <Card title="Payments by type"><Bars rows={[...new Set(ok.map(t => t.kind))].map(k => [words(k), ok.filter(t => t.kind === k).length])} />{!ok.length && <p className="sub">No payments in this period.</p>}</Card>
+    <Table name="report" id={g => g.key} rows={groups} columns={["Type", "Currency", "Count", "Volume", "Fees"]} cells={g => [g.kind, g.currency, g.count, money(g.volume, g.currency), money(g.fees, g.currency)]} />
+  </>;
+}
+
+export default function AdminPage({name, data, pages, done, blocks}) {
+  const Page = PAGES[name];
+  const attempt = async (work, message) => { try { await work(); done(message); return true } catch (e) { done(e.message, true); return false } };
+  const run = (action, body, message) => attempt(() => act(action, body), message);
+  run.fail = message => { done(message, true); return false };
+  run.service = (id, active, label) => attempt(() => api("admin/service", {id, active}, portalToken), `${label}: ${active ? "resumed" : "paused"}.`);
+  const all = k => Object.values(pages).flat().find(b => b.type === k)?.items || [];
+  const extra = {names: Object.keys(pages), kycPending: all("kyc").filter(x => x.status === "pending").length, disputesOpen: all("disputes").filter(x => x.status === "open").length,
+    off: all("services").filter(s => !s.active).map(s => s.id)};
+  return Page ? <Page data={data} run={run} done={done} blocks={blocks} extra={extra} /> : blocks;
+}
