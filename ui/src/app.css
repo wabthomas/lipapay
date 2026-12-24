@@ -461,3 +461,10 @@ html[data-theme=dark] #app #view .kycbanner,html[data-theme=dark] #app #view .fi
   .shell table.stack .rowacts{min-width:0}
 }
 .shell .topbar::before{display:none}   /* it covered the phone menu */
+/* payment options in the slide-up sheet: no borders or shadows, every one the same size */
+#app .sheetlayer .ops{grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:84px;gap:10px}
+#app .sheetlayer .ops .op.logo-op{width:100%;height:84px;margin:0;padding:10px;border:0;box-shadow:none;background:transparent}
+#app .sheetlayer .ops .op.logo-op img{width:76px;height:46px;max-width:100%;max-height:none;object-fit:contain}
+html[data-theme=dark] #app .sheetlayer .ops .op.logo-op{background:#fff}
+/* a chosen payment method is shown by its red icon, not an outline */
+#app .methods.four .method,#app .methods.four .method.on{border-color:transparent}
