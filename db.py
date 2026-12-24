@@ -111,7 +111,13 @@ class Postgres:
         numbered = bool(table) and table.group(1) in self.numbered
         if numbered:
             query += " RETURNING id"
-        cursor = self.pg.execute(query, tuple(params))
+        try:
+            cursor = self.pg.execute(query, tuple(params))
+        except Exception:                              # a dropped connection: reading again is safe
+            if not (sql.startswith("SELECT") and (self.pg.closed or self.pg.broken)):
+                raise
+            self.open()
+            cursor = self.pg.execute(query, tuple(params))
         if numbered:
             new = cursor.fetchone()
             return Result(rowcount=cursor.rowcount, lastrowid=new[0] if new else None)

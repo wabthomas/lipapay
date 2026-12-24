@@ -1,6 +1,6 @@
 import {QrSvg} from "./QrCard.jsx";
 import {useEffect, useRef, useState} from "react";
-import {ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, Banknote, BarChart3, Building2, Code, Coins, DollarSign, FileText, Headphones, IdCard, LayoutDashboard, Link2, LogOut,
+import {Bell, ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, Banknote, BarChart3, Building2, Code, Coins, DollarSign, FileText, Headphones, IdCard, LayoutDashboard, Link2, LogOut,
   Megaphone, Percent, QrCode, ScrollText, Settings, ShieldAlert, Smartphone, Store, ToggleRight, UserCog, Users, Wallet, MessageSquare, Star} from "lucide-react";
 import {api, cents, newKey, offline, portalToken, skipSignIn, usd} from "./lib.js";
 import {Back, Field, Form, Logo} from "./ui.jsx";
@@ -10,23 +10,91 @@ const ICONS = {"Overview": LayoutDashboard, "Payment services": ToggleRight, "Su
   "Merchants": Store, "Agents": UserCog, "Payment providers": Smartphone, "Settlements": Building2, "Fees & tariffs": Percent, "Exchange rates": DollarSign, "Offers & campaigns": Megaphone,
   "Fraud & disputes": ShieldAlert, "Reports & analytics": BarChart3, "Staff & permissions": UserCog, "Audit logs": ScrollText, "System settings": Settings, "Payments": ArrowLeftRight,
   "QR codes": QrCode, "Payment links": Link2, "Invoices": FileText, "Team & access": Users, "Developer API": Code, "Settings": Settings, "Cash in": ArrowDownToLine, "Cash out": ArrowUpFromLine,
-  "Float & liquidity": Wallet, "Commissions": Coins, "Outlet profile": Store, "Support": Headphones};
+  "Float & liquidity": Wallet, "Notifications": Bell, "Commissions": Coins, "Outlet profile": Store, "Support": Headphones};
 const call = (path, body) => api(path, body, portalToken);
 const prefix = () => offline() ? "portal/" : "";
 const link = name => "#" + prefix() + encodeURIComponent(name);
-const STATE = {succeeded: "ok", Paid: "ok", Completed: "ok", Connected: "ok", pending: "wait", Open: "wait", Simulated: "wait", failed: "bad"};
+const STATE = {approved: "ok", answered: "ok", refunded: "bad", rejected: "bad", Cancelled: "bad", closed: "wait", open: "wait", succeeded: "ok", Paid: "ok", Completed: "ok", Connected: "ok", pending: "wait", Open: "wait", Simulated: "wait", failed: "bad"};
+
+// what a customer scans or opens to pay a request
+const payLink = code => offline() ? `LIPAPAY:${code}` : `${location.origin}/#r=${code}`;
+
+function PayCode({code, onClose}) {
+  const [copied, setCopied] = useState(false);
+  const copy = () => navigator.clipboard?.writeText(payLink(code)).then(() => setCopied(true), () => {});
+  return <div className="paycode" data-paycode={code}>
+    <div className="qrframe"><QrSvg text={payLink(code)} label={`QR code for ${code}`} /></div>
+    <b>{code}</b><p className="sub">The customer scans this with Scan & Pay, or enters the code.</p>
+    <div className="acts"><button type="button" className="mini solid" onClick={copy}>{copied ? "Copied" : "Copy link"}</button>
+      {onClose && <button type="button" className="mini" onClick={onClose}>Close</button>}</div>
+  </div>;
+}
 
 function CreateForm({block, done}) {
-  return <div className="card"><Form label={`Create ${block.kind === "link" ? "payment link" : "invoice"}`} onSubmit={async f => {
+  const name = block.kind === "link" ? "payment link" : "invoice";
+  const [code, setCode] = useState("");
+  return <div className="card pform"><h3>New {name}</h3><Form label={`Create ${name}`} onSubmit={async f => {
     const r = await call("request", {type: block.kind, amount: cents(f.amount), note: f.note});
-    done(`Created. Code ${r.code}.`);
-  }}><Field label="Amount (USD)" name="amount" /><Field label="Note" name="note" maxLength={80} /></Form></div>;
+    setCode(r.code); done(`Created. Code ${r.code}.`);
+  }}><Field label="Amount (USD)" name="amount" /><Field label="Note" name="note" maxLength={80} /></Form>
+    {code && <PayCode code={code} onClose={() => setCode("")} />}</div>;
+}
+
+function ActionForm({b, done}) {
+  const [round, setRound] = useState(0);
+  return <div className="card pform"><h3>{b.title}</h3>{b.text && <p className="sub">{b.text}</p>}
+    {b.blocked ? <p className="note" role="status">{b.blocked}</p> : <Form key={round} label={b.submit} onSubmit={async f => {
+      const body = Object.fromEntries(b.fields.map(([name, , type]) => [name, type === "money" ? cents(f[name]) : f[name]]));
+      const r = await call("portal/do", {action: b.action, ...body});
+      setRound(n => n + 1); done(r.message);
+    }}>{b.fields.map(([name, label]) => <Field key={name} label={label} name={name} maxLength={name === "message" ? 500 : 80} />)}</Form>}
+  </div>;
+}
+
+// buttons on a table row: show a code, or do something (asking again, or for the PIN, when money moves)
+function RowActions({acts, done}) {
+  const [open, setOpen] = useState(null), [pin, setPin] = useState(""), [copied, setCopied] = useState(false);
+  const run = async (a, extra = {}) => {
+    try { const r = await call("portal/do", {action: a.action, ...a.body, ...extra}); setOpen(null); done(r.message) }
+    catch (e) { done(e.message, true) }
+    setPin("");
+  };
+  const press = a => {
+    if (a.copy) return navigator.clipboard?.writeText(payLink(a.copy)).then(() => setCopied(true), () => {});
+    if (a.action && !a.pin && !a.danger) return run(a);
+    setOpen(open?.label === a.label ? null : a);
+  };
+  return <div className="rowacts">
+    <div className="acts">{acts.map(a => <button key={a.label} type="button" className={"mini" + (a.danger ? " danger" : "")} data-act={a.action || (a.qr ? "qr" : "copy")} onClick={() => press(a)}>{a.copy && copied ? "Copied" : a.label}</button>)}</div>
+    {open?.qr && <PayCode code={open.qr} onClose={() => setOpen(null)} />}
+    {open?.action && <form className="confirm" onSubmit={e => { e.preventDefault(); run(open, open.pin ? {pin} : {}) }}>
+      {open.pin && <input name="pin" type="password" inputMode="numeric" maxLength={4} autoFocus aria-label="Your PIN" placeholder="Your PIN" value={pin} onChange={e => setPin(e.target.value)} />}
+      <button type="submit" className="mini solid" data-confirm="">Confirm {open.label.toLowerCase()}</button>
+      <button type="button" className="mini" onClick={() => setOpen(null)}>Keep</button>
+    </form>}
+  </div>;
+}
+
+function DataTable({b, done}) {
+  const [all, setAll] = useState(false), [q, setQ] = useState("");
+  const rows = b.rows.map((r, i) => ({r, acts: b.acts?.[i] || []})).filter(x => !q || x.r.join(" ").toLowerCase().includes(q.toLowerCase()));
+  const acting = b.acts?.some(a => a.length);
+  return <div className="card"><h3>{b.title}{b.sample && <small className="amber"> Sample data</small>}</h3>
+    {b.rows.length > 6 && <input type="search" className="tablefind" aria-label={`Search ${b.title}`} placeholder="Search" value={q} onChange={e => setQ(e.target.value)} />}
+    <div className="scroll"><table className="stack">
+      <thead><tr>{b.columns.map(c => <th key={c}>{c}</th>)}{acting && <th>Actions</th>}</tr></thead>
+      <tbody>{rows.length ? rows.slice(0, all ? rows.length : 25).map(({r, acts}, i) => <tr key={r[0] + r[1] + (b.rows.length - i)} data-row={r[0]}>
+        {r.map((c, j) => <td key={j} data-label={b.columns[j]}>{STATE[c] ? <span className={"state " + STATE[c]}>{c}</span> : c}</td>)}
+        {acting && <td className="actcell">{acts.length > 0 && <RowActions acts={acts} done={done} />}</td>}</tr>)
+        : <tr><td colSpan={b.columns.length + (acting ? 1 : 0)}>Nothing yet.</td></tr>}</tbody>
+    </table></div>
+    {!all && rows.length > 25 && <button type="button" className="mini" onClick={() => setAll(true)}>Show all ({rows.length})</button>}
+  </div>;
 }
 
 function CashForm({block, done}) {
   const key = useRef(null);
-  if (offline()) return <div className="card">Cash {block.direction} works in the live app only.</div>;
-  return <div className="card"><Form label={`Confirm cash ${block.direction}`} onChange={() => { key.current = null }} onSubmit={async f => {
+  return <div className="card pform"><h3>Cash {block.direction}</h3><p className="sub">{block.direction === "in" ? "Take the customer's cash, then add it to their wallet." : "The customer types their PIN, then you hand over the cash."}</p><Form label={`Confirm cash ${block.direction}`} onChange={() => { key.current = null }} onSubmit={async f => {
     key.current = key.current || newKey();
     const tx = await call("agent/cash", {direction: block.direction, phone: f.phone, amount: cents(f.amount), pin: f.pin, idempotency_key: key.current});
     key.current = null;
@@ -160,11 +228,8 @@ function Block({b, done}) {
     case "chart": { const max = Math.max(1, ...b.values); return <div className="card">{head}<p className="sub">{b.text}</p><div className="chart">{b.values.map((v, i) => <i key={i} style={{height: Math.max(3, 100 * v / max) + "%"}} title={usd(v)} />)}</div></div> }
     case "meter": return <div className="card">{head}<div className="rate">{b.value}</div><div className="meter"><i style={{width: b.percent + "%"}} /></div><small className={b.ok ? "green" : "red"}>{b.text}</small></div>;
     case "actions": return <div className="card">{head}<div className="quick">{b.items.map(x => { const Icon = ICONS[x.page] || FileText; return <a key={x.label} className={x.cls} href={link(x.page)}><Icon size={20} />{x.label.replace(/^[+−] /, "")}</a> })}</div></div>;
-    case "table": return (
-      <div className="card"><h3>{b.title}{b.sample && <small className="amber"> Sample data</small>}</h3><div className="scroll"><table>
-        <thead><tr>{b.columns.map(c => <th key={c}>{c}</th>)}</tr></thead>
-        <tbody>{b.rows.length ? b.rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}>{STATE[c] ? <span className={"state " + STATE[c]}>{c}</span> : c}</td>)}</tr>) : <tr><td colSpan={b.columns.length}>Nothing yet.</td></tr>}</tbody>
-      </table></div></div>);
+    case "table": return <DataTable b={b} done={done} />;
+    case "form": return <ActionForm b={b} done={done} />;
     case "announce": return <Announce done={done} />;
     case "kyc": return <KycCases block={b} done={done} />;
     case "disputes": return <DisputeCases block={b} done={done} />;
@@ -194,6 +259,15 @@ export default function Portal({hash}) {
     })();
     return () => { live = false };
   }, [version]);
+  const signedIn = Boolean(data);
+  useEffect(() => {
+    if (!signedIn) return;
+    let live = true;
+    const load = () => { if (!document.hidden) call("portal").then(d => { if (live) setData(d) }, () => {}) };
+    load();                                   // fresh records every time a screen is opened
+    const timer = setInterval(load, 6000);
+    return () => { live = false; clearInterval(timer) };
+  }, [signedIn, data?.role, hash]);
 
   if (data === null) return null;
   if (data === false) return (

@@ -13,6 +13,7 @@ from kyc import Kyc
 from disputes import Disputes, Ratings
 from portal import portal_data
 from account import Account
+from business import Business
 from admin import Admin, DEFAULT_FEES
 
 ROOT = Path(__file__).parent
@@ -125,7 +126,7 @@ def check_new_pin(pin):
         raise ApiError("Choose a PIN that is not one repeated digit.")
 
 
-class App(Disputes, Ratings, Kyc, Admin, Account):
+class App(Disputes, Ratings, Kyc, Admin, Account, Business):
     error = ApiError
 
     SERVICES = SERVICES
@@ -179,6 +180,7 @@ class App(Disputes, Ratings, Kyc, Admin, Account):
             self.db.execute("UPDATE tx SET balance_after=-1")       # unknown for payments made before this
         self.admin_tables()
         self.account_tables()
+        self.business_tables()
         if seed and demo and not self.one("SELECT 1 FROM users"):
             self._seed()
         elif older and seed and demo:                  # give the demo customers their franc accounts
@@ -808,6 +810,8 @@ class App(Disputes, Ratings, Kyc, Admin, Account):
                     out = self.deposit(user, body)
                 elif (method, path) == ("POST", "/api/account"):
                     out = self.account_do(self.authenticate(token), body, token)
+                elif (method, path) == ("POST", "/api/portal/do"):
+                    out = self.portal_do(self.authenticate(token), body)
                 elif (method, path) == ("POST", "/api/admin/do"):
                     out = self.admin_do(self.authenticate(token), body)
                 elif (method, path) == ("POST", "/api/admin/rate"):
@@ -892,7 +896,10 @@ if __name__ == "__main__":
     print("Database:", "PostgreSQL" if online else "SQLite file", "· skip sign-in:", "on" if open_demo else "off")
     def keep_rate_fresh():
         while True:
-            app.refresh_rate()
+            try:
+                app.refresh_rate()
+            except Exception as problem:          # never let one bad moment stop the updates
+                print("Rate update failed:", problem, flush=True)
             time.sleep(600)
 
     threading.Thread(target=keep_rate_fresh, daemon=True).start()

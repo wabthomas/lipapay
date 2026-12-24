@@ -27,6 +27,13 @@ A free Render service sleeps when unused, so the first visit can take about a mi
 
 Tests against PostgreSQL: `LIPA_TEST_PG=postgresql://... python3 -m unittest`
 
+## Portals: how the roles connect
+- **Customer → merchant:** payments, invoices and links appear in the merchant portal. The merchant can refund with their PIN.
+- **Merchant → admin:** asks to be paid out; the admin records the bank reference under Settlements.
+- **Agent → customer:** cash in and cash out change the customer's wallet and notify them.
+- **Agent → admin:** asks for float; the admin approves or declines under Agents. Commission can be moved into float.
+- **Merchant / agent → admin:** support messages, answered under Support messages.
+
 ## What works
 Sign-up with code and PIN, sign-in, PIN reset, wallet balance, LIPA transfers, simulated mobile money,
 merchant, bill and airtime payments, fee review, PIN confirmation, receipts, history, offers, tariffs.

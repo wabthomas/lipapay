@@ -50,10 +50,47 @@ def tx_rows(rows):
     return [[t["ref"], when(t["created"]), t["party_name"], t["kind"].replace("_", " "), money(t["amount"], t["currency"]), t["status"]] for t in rows]
 
 
+def table_with(title, columns, rows, acts):
+    """A table whose rows carry buttons: acts[i] belongs to rows[i]."""
+    return {**table(title, columns, rows), "acts": acts}
+
+
+def form(title, action, submit, fields, text="", blocked=""):
+    return {"type": "form", "title": title, "action": action, "submit": submit, "fields": fields, "text": text, "blocked": blocked}
+
+
 def requests_table(app, uid, kind, title):
     rows = app.run("SELECT * FROM requests WHERE user_id=? AND type=? ORDER BY created DESC", uid, kind).fetchall()
-    return table(title, ["Code", "Created", "Amount", "Note", "Status"],
-                 [[r["code"], when(r["created"]), money(r["amount"], r["currency"]), r["note"], "Paid" if r["tx_ref"] else "Open"] for r in rows])
+    state = lambda r: "Open" if not r["tx_ref"] else "Cancelled" if r["tx_ref"] == "cancelled" else "Paid"
+    return table_with(title, ["Code", "Created", "Amount", "Note", "Status"],
+                      [[r["code"], when(r["created"]), money(r["amount"], r["currency"]), r["note"], state(r)] for r in rows],
+                      [[{"label": "Show QR", "qr": r["code"]}, {"label": "Copy link", "copy": r["code"]},
+                        {"label": "Cancel", "action": "cancel_request", "body": {"code": r["code"]}, "danger": True}]
+                       if state(r) == "Open" else [] for r in rows])
+
+
+def inbox(app, uid):
+    return [table("Notifications", ["Date", "Title", "Message"],
+                  [[when(m["created"]), m["title"], m["body"]] for m in app.messages_for(uid)])]
+
+
+def help_desk(app, uid):
+    rows = app.run("SELECT * FROM support WHERE user_id=? ORDER BY id DESC LIMIT 30", uid).fetchall()
+    return [form("Write to support", "support", "Send message", [["message", "How can we help?", "text"]]),
+            table("Your messages", ["Date", "Message", "Status", "Reply"],
+                  [[when(r["created"]), r["message"], r["status"], r["reply"] or "—"] for r in rows])]
+
+
+def asks_table(app, uid, kind, title):
+    rows = app.run("SELECT * FROM asks WHERE user_id=? AND kind=? ORDER BY id DESC LIMIT 30", uid, kind).fetchall()
+    return table(title, ["Date", "Amount", "Note", "Status", "Administrator"],
+                 [[when(r["created"]), usd(r["amount"]), r["note"] or "—", r["status"], r["reply"] or "—"] for r in rows])
+
+
+def paused(app, user):
+    """A warning at the top of the overview when the account cannot take money."""
+    off = user["status"] != "active" or user["role"] == "merchant" and app.merchant_off(user["org"])
+    return [note("Account suspended", "An administrator has paused this account. Write to support from the Support page.")] if off else []
 
 
 def services(app):
@@ -153,22 +190,37 @@ def merchant(app, user):
                    "OR (kind='request' AND party IN (SELECT code FROM requests WHERE user_id=?)) ORDER BY t.id DESC", code, user["id"]).fetchall()
     rows = [[p["ref"], when(p["created"]), p["payer"], money(p["amount"], p["currency"]), p["status"]] for p in pays]
     cols = ["Reference", "Date", "Customer", "Amount", "Status"]
-    custs = {p["pphone"]: p["payer"] for p in pays}
+    acts = [[{"label": "Refund", "action": "refund", "body": {"ref": p["ref"]}, "pin": True, "danger": True}]
+            if p["status"] == "succeeded" else [] for p in pays]
+    ok = [p for p in pays if p["status"] == "succeeded"]
+    today = [p for p in ok if when(p["created"])[:6] == when(app.clock())[:6]]
+    custs = {}
+    for p in ok:
+        custs.setdefault((p["payer"], p["pphone"]), []).append(p)
     owed = owed_to(app, f"merchant:{code}")
+    waiting = app.waiting_ask(user["id"], "settle")
+    has_money = app.balance(f"merchant:{code}") > 0 or app.balance(f"merchant:{code}:CDF") > 0
+    qr = {"type": "qr", "title": f"Merchant code {code}", "value": f"LIPAPAY-MERCHANT:{code}",
+          "text": "Display this at checkout. Customers open Scan & Pay in LIPAPay and point the camera here."}
     return {
-        "Overview": [stats(("Collections", total(pays)), ("Paid transactions", len(pays)), ("Next settlement", owed)),
-                     {"type": "cols", "blocks": [table("Latest payments", cols, rows[:8]), note("Accept payments", f"Customers enter code {code} under LipaPay.")]},
-                     {"type": "actions", "title": "Quick actions", "items": [{"label": label, "page": page, "cls": ""} for label, page in
-                      [("Show code", "QR codes"), ("Payment link", "Payment links"), ("New invoice", "Invoices"), ("View payments", "Payments")]]}],
-        "Payments": [table("Payments", cols, rows)],
-        "QR codes": [{"type": "qr", "title": f"Merchant code {code}", "value": f"LIPAPAY-MERCHANT:{code}",
-                      "text": "Display this at checkout. Customers open Scan & Pay in LIPAPay and point the camera here."}],
+        "Overview": paused(app, user) + [
+            stats(("Today", total(today)), ("All collections", total(ok)), ("Paid transactions", len(ok)), ("Awaiting settlement", owed)),
+            {"type": "actions", "title": "Quick actions", "items": [{"label": label, "page": page, "cls": cls} for label, page, cls in
+             [("Show code", "QR codes", "red"), ("Payment link", "Payment links", ""), ("New invoice", "Invoices", ""), ("Get paid out", "Settlements", "")]]},
+            table_with("Latest payments", cols, rows[:8], acts[:8])],
+        "Payments": [table_with("Payments", cols, rows, acts)],
+        "QR codes": [qr],
         "Payment links": [{"type": "create", "kind": "link"}, requests_table(app, user["id"], "link", "Payment links")],
         "Invoices": [{"type": "create", "kind": "invoice"}, requests_table(app, user["id"], "invoice", "Invoices")],
-        "Customers": [table("Customers who paid you", ["Name", "Phone"], [[n, ph] for ph, n in custs.items()])],
-        "Settlements": [stats(("Awaiting settlement", owed)), note("Not built", "Bank settlement needs a banking partner.")],
-        "Team & access": [table("Team", ["Name", "Role"], [[user["name"], "Owner"]])],
-        "Developer API": [note("Not built", "API keys and webhooks are not available yet.")],
+        "Customers": [table("Customers who paid you", ["Name", "Phone", "Payments", "Total"],
+                            [[n, ph, len(mine), total(mine)] for (n, ph), mine in custs.items()])],
+        "Settlements": [stats(("Awaiting settlement", owed)),
+                        form("Ask to be paid out", "settle_request", "Request settlement", [["note", "Note (optional)", "text"]],
+                             "The administrator sends the money to your bank and records the reference.",
+                             "Your request is waiting for the administrator." if waiting else "" if has_money else "Nothing to settle yet."),
+                        asks_table(app, user["id"], "settle", "Your requests")],
+        "Notifications": inbox(app, user["id"]),
+        "Support": help_desk(app, user["id"]),
         "Settings": [table("Business profile", ["Field", "Value"], [["Name", user["name"]], ["Code", code], ["Phone", user["phone"]]])],
     }
 
@@ -176,23 +228,35 @@ def merchant(app, user):
 def agent(app, user):
     txs = app.run("SELECT * FROM tx WHERE user_id=? AND kind LIKE 'cash%' ORDER BY id DESC", user["id"]).fetchall()
     float_, commission = app.balance(f"wallet:{user['id']}"), app.balance(f"commission:{user['id']}")
-    total = lambda k: usd(sum(t["amount"] for t in txs if t["kind"] == k))
-    hist = table("Cash transactions", TXC, tx_rows(txs))
-    custs = {t["party"]: t["party_name"] for t in txs}
+    total_of = lambda k: usd(sum(t["amount"] for t in txs if t["kind"] == k))
+    earned = sum((t["amount"] + 50) // 100 for t in txs)
+    custs = {}
+    for t in txs:
+        custs.setdefault((t["party_name"], t["party"]), []).append(t)
+    waiting = app.waiting_ask(user["id"], "float")
     return {
-        "Overview": [stats(("Available float", usd(float_)), ("Cash in", total("cash_in")), ("Cash out", total("cash_out")), ("Commission", usd(commission))),
-                     {"type": "cols", "blocks": [{"type": "actions", "title": "Customer service actions", "items": [{"label": "+ Cash in", "page": "Cash in", "cls": "red"}, {"label": "− Cash out", "page": "Cash out", "cls": "black"}]},
-                                                 {"type": "meter", "title": "Float health", "value": usd(float_), "percent": min(100, float_ // 2500), "ok": float_ >= 50_000,
-                                                  "text": ("Healthy" if float_ >= 50_000 else "Low") + " · rebalance recommended at $500"}]},
-                     table("Recent transactions", TXC, tx_rows(txs[:8]))],
-        "Cash in": [{"type": "cash", "direction": "in"}],
-        "Cash out": [{"type": "cash", "direction": "out"}],
-        "Float & liquidity": [stats(("Available float", usd(float_))), note("Rebalance", "Recommended below $500. Top-up requests are not built yet.")],
-        "Commissions": [stats(("Commission earned", usd(commission))), table("By transaction", ["Reference", "Commission"], [[t["ref"], usd((t["amount"] + 50) // 100)] for t in txs])],
-        "Transactions": [hist],
-        "Customers": [table("Customers served", ["Name", "Phone"], [[n, p] for p, n in custs.items()])],
+        "Overview": paused(app, user) + [
+            stats(("Available float", usd(float_)), ("Cash in", total_of("cash_in")), ("Cash out", total_of("cash_out")), ("Commission to collect", usd(commission))),
+            {"type": "cols", "blocks": [{"type": "actions", "title": "Customer service actions", "items": [{"label": "+ Cash in", "page": "Cash in", "cls": "red"}, {"label": "− Cash out", "page": "Cash out", "cls": "black"}]},
+                                        {"type": "meter", "title": "Float health", "value": usd(float_), "percent": min(100, float_ // 2500), "ok": float_ >= 50_000,
+                                         "text": ("Healthy" if float_ >= 50_000 else "Low") + " · top up below $500"}]},
+            table("Recent transactions", TXC, tx_rows(txs[:8]))],
+        "Cash in": [stats(("Available float", usd(float_))), {"type": "cash", "direction": "in"}],
+        "Cash out": [stats(("Available float", usd(float_))), {"type": "cash", "direction": "out"}],
+        "Float & liquidity": [stats(("Available float", usd(float_))),
+                              form("Ask for more float", "float_request", "Send request", [["amount", "Amount (USD)", "money"], ["note", "Note (optional)", "text"]],
+                                   "Pay the administrator by cash or bank, then send the request.",
+                                   "Your request is waiting for the administrator." if waiting else ""),
+                              asks_table(app, user["id"], "float", "Your requests")],
+        "Commissions": [stats(("To collect", usd(commission)), ("Earned in total", usd(earned))),
+                        form("Move commission to float", "withdraw_commission", "Move to float", [], "You earn 1% on every cash in and cash out.",
+                             "" if commission > 0 else "Nothing to collect yet."),
+                        table("By transaction", ["Reference", "Commission"], [[t["ref"], usd((t["amount"] + 50) // 100)] for t in txs])],
+        "Transactions": [table("Cash transactions", TXC, tx_rows(txs))],
+        "Customers": [table("Customers served", ["Name", "Phone", "Visits"], [[n, p, len(mine)] for (n, p), mine in custs.items()])],
+        "Notifications": inbox(app, user["id"]),
+        "Support": help_desk(app, user["id"]),
         "Outlet profile": [table("Outlet", ["Field", "Value"], [["Name", user["name"]], ["Phone", user["phone"]]])],
-        "Support": [note("Support", "A support channel has not been set up yet.")],
     }
 
 

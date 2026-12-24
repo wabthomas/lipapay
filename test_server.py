@@ -495,5 +495,73 @@ class AccountSettingsTest(unittest.TestCase):
     def test_cannot_delete_with_money(self):
         self.do("delete", 400, pin="1234")
 
+
+class Loop(unittest.TestCase):
+    """Customer, merchant, agent and administrator acting on each other."""
+    def setUp(self):
+        self.app = App(":memory:")
+        self.who = {r: self.app.handle("POST", "/api/demo", {"role": r}, None)[1]["token"]
+                    for r in ("customer", "merchant", "agent", "admin")}
+
+    def call(self, who, path, body=None, status=200):
+        code, out = self.app.handle("GET" if body is None else "POST", "/api/" + path, body or {}, self.who[who])
+        self.assertEqual(code, status, out)
+        return out
+
+    def pay(self, key="loop-00001", **body):
+        body["total"] = self.call("customer", "quote", body)["total"]
+        return self.call("customer", "pay", {**body, "pin": "1234", "idempotency_key": key})
+
+    def page(self, who, name, i=0):
+        return self.call(who, "portal")["pages"][name][i]
+
+    def ask(self):
+        return self.call("admin", "portal")["data"]["asks"][0]["id"]
+
+    def test_merchant_refund_and_settlement(self):
+        tx = self.pay(kind="merchant", provider="lipa", party="CITY01", amount=1000)
+        self.assertEqual(self.page("merchant", "Payments")["rows"][0][0], tx["ref"])
+        before = self.call("customer", "me")["balance"]
+        refund = {"action": "refund", "ref": tx["ref"]}
+        self.call("merchant", "portal/do", {**refund, "pin": "0000"}, 403)
+        self.call("agent", "portal/do", {**refund, "pin": "4826"}, 403)
+        self.call("merchant", "portal/do", {**refund, "pin": "4826"})
+        self.call("merchant", "portal/do", {**refund, "pin": "4826"}, 400)        # only once
+        self.assertEqual(self.call("customer", "me")["balance"], before + 1000)
+        self.assertEqual(self.app.balance("merchant:CITY01"), 0)
+        self.pay("loop-00002", kind="merchant", provider="lipa", party="CITY01", amount=500)
+        self.call("merchant", "portal/do", {"action": "settle_request"})
+        self.call("merchant", "portal/do", {"action": "settle_request"}, 400)     # one at a time
+        self.call("admin", "admin/do", {"action": "ask_decide", "id": self.ask(), "approve": True, "note": "x-ref"}, 400)
+        self.call("admin", "admin/do", {"action": "settle", "code": "CITY01", "bank_ref": "BANK-1"})
+        self.assertEqual(self.page("merchant", "Settlements", 2)["rows"][0][3:], ["approved", "BANK-1"])
+        self.assertIn("Settlement paid", [r[1] for r in self.page("merchant", "Notifications")["rows"]])
+
+    def test_payment_request_and_cancel(self):
+        first = self.call("merchant", "request", {"type": "invoice", "amount": 700})["code"]
+        self.pay(kind="request", party=first)
+        self.assertEqual(self.page("merchant", "Invoices", 1)["rows"][0][4], "Paid")
+        second = self.call("merchant", "request", {"type": "link", "amount": 300})["code"]
+        self.call("merchant", "portal/do", {"action": "cancel_request", "code": second})
+        self.call("customer", "quote", {"kind": "request", "party": second}, 400)
+
+    def test_agent_float_commission_and_support(self):
+        self.call("agent", "agent/cash", {"direction": "in", "phone": "999228985", "amount": 5000, "pin": "4826", "idempotency_key": "cash-loop-1"})
+        self.call("agent", "portal/do", {"action": "float_request", "amount": 20000})
+        float_ = lambda: self.call("admin", "portal")["data"]["agents"][0]["usd"]
+        before = float_()
+        self.call("admin", "admin/do", {"action": "ask_decide", "id": self.ask(), "approve": True, "note": "CASH-9"})
+        self.assertEqual(float_(), before + 20000)
+        self.call("agent", "portal/do", {"action": "withdraw_commission"})
+        self.assertEqual(float_(), before + 20050)
+        self.call("agent", "portal/do", {"action": "float_request", "amount": 100})
+        self.call("admin", "admin/do", {"action": "ask_decide", "id": self.ask(), "approve": False, "note": "Deposit not received"})
+        self.assertEqual(self.page("agent", "Float & liquidity", 2)["rows"][0][3], "rejected")
+        self.call("agent", "portal/do", {"action": "support", "message": "My printer is not working"})
+        ticket = self.call("admin", "portal")["data"]["support"][0]
+        self.call("admin", "admin/do", {"action": "support_reply", "id": ticket["id"], "reply": "We will call you"})
+        self.assertEqual(self.page("agent", "Support", 1)["rows"][0][3], "We will call you")
+        self.assertEqual(self.app.one("SELECT SUM(delta) FROM ledger")[0], 0)
+
 if __name__ == "__main__":
     unittest.main()

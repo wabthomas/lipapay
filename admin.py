@@ -16,12 +16,14 @@ NEEDS = {"customers": ["Customers", "Wallet management", "System messages", "KYC
          "merchants": ["Merchants", "Settlements", "Offers & campaigns"],
          "txs": ["Customers", "Transactions", "Transfers & payouts", "Reports & analytics", "Fraud & disputes", "Payment providers"],
          "agents": ["Agents"], "staff": [], "ratings": ["Ratings"], "support": ["Support messages"], "settlements": ["Settlements"],
-         "offers": ["Offers & campaigns"], "messages": ["System messages"], "audit": ["Audit logs"], "fees": ["Fees & tariffs"]}
+         "offers": ["Offers & campaigns"], "messages": ["System messages"], "audit": ["Audit logs"], "fees": ["Fees & tariffs"],
+         "asks": ["Agents", "Settlements"]}
 ACTIONS = {"account_status": ("Customers", "Agents", "Wallet management"), "unlock": ("Customers",), "message": ("Customers", "System messages"),
            "support_reply": ("Support messages",), "support_status": ("Support messages",), "kyc_revoke": ("KYC verification",),
            "merchant_status": ("Merchants",), "settle": ("Settlements",), "agent_float": ("Agents",), "fees": ("Fees & tariffs",),
            "offer_save": ("Offers & campaigns",), "offer_toggle": ("Offers & campaigns",), "offer_delete": ("Offers & campaigns",),
-           "services_all": ("Payment services",), "staff_add": ()}
+           "services_all": ("Payment services",), "staff_add": (),
+           "ask_decide": ("Agents", "Settlements")}
 
 
 class Admin:
@@ -90,6 +92,8 @@ class Admin:
             "messages": q("SELECT m.id, m.created at, m.title, m.body, u.name AS to_name FROM messages m LEFT JOIN users u ON u.id=m.user_id ORDER BY m.id DESC LIMIT 100"),
             "audit": q("SELECT a.at, u.name, a.action FROM audit a JOIN users u ON u.id=a.user_id ORDER BY a.id DESC LIMIT 300"),
             "fees": self.fees(),
+            "asks": q("SELECT a.id, a.kind, a.amount, a.note, a.created at, u.name, u.id user_id, u.org code FROM asks a "
+                      "JOIN users u ON u.id=a.user_id WHERE a.status='pending' ORDER BY a.id"),
         }
         perms = self.perms_of(user)
         if perms is not None:
@@ -195,6 +199,9 @@ class Admin:
         self.run("INSERT INTO settlements(at,code,usd,cdf,bank_ref,who) VALUES(?,?,?,?,?,?)",
                  self.clock(), code, max(usd, 0), max(cdf, 0), bank_ref, admin["name"])
         self.log(admin, f"Settled {self.MERCHANTS[code]} ({bank_ref})")
+        for owner in self.run("SELECT id FROM users WHERE role='merchant' AND org=?", code).fetchall():
+            self.close_asks(owner["id"], "settle", "approved", bank_ref)
+            self.tell(owner["id"], "Settlement paid", f"Your settlement was sent to your bank. Reference {bank_ref}.")
 
     def do_agent_float(self, admin, b):
         user, amount = self._account(b, ("agent",)), b.get("amount")
@@ -203,6 +210,8 @@ class Admin:
             raise self.error("Enter an amount from $1 to $10,000.")
         for name, delta in ((f"wallet:{user['id']}", amount), ("bank:float", -amount)):
             self.run("INSERT INTO ledger(tx_id,account,delta) VALUES(0,?,?)", name, delta)
+        self.close_asks(user["id"], "float", "approved", reference)
+        self.tell(user["id"], "Float added", f"${amount / 100:,.2f} was added to your float. Reference {reference}.")
         self.log(admin, f"Added ${amount / 100:,.2f} float to {user['name']} ({reference})")
 
     def do_fees(self, admin, b):

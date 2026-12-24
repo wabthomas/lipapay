@@ -3,7 +3,7 @@ const D = SNAPSHOT.admin.data;
 const now = () => Date.now() / 1000;
 const audit = action => D.audit.unshift({at: now() + Math.random() / 1000, name: "Operations Admin", action});
 const notify = (title, body, id) => { const m = {id: Date.now() + Math.random(), title, body, created: now()}; if (!id || id === FRANK) ME.messages = [m, ...(ME.messages || [])];
-  D.messages.unshift({id: m.id, at: m.created, title, body, to_name: id ? D.customers.find(c => c.id === id).name : null}) };
+  D.messages.unshift({id: m.id, at: m.created, title, body, to_name: id ? account(id).name : null}) };
 const FRANK = D.customers[0].id;
 const text = (b, k, low, high, label) => { const v = String(b[k] || "").trim(); return v.length >= low && v.length <= high ? v : fail(`${label}: enter ${low} to ${high} characters.`) };
 const account = id => D.customers.find(c => c.id === id) || D.agents.find(c => c.id === id) || D.staff.find(c => c.id === id) || fail("Unknown account.");
@@ -14,7 +14,7 @@ const setOff = (id, active) => { ME.off = ME.off.filter(x => x !== id).concat(ac
 // bring in what the customer app has done since the demo opened
 function sync() {
   for (const t of [...ME.transactions].reverse()) {
-    if (["topup", "received"].includes(t.kind) || t.sample) continue;
+    if (["topup", "received"].includes(t.kind) || t.sample || t.mirror) continue;
     const old = D.txs.find(x => x.ref === t.ref);
     if (old) old.status = t.status;
     else D.txs.unshift({ref: t.ref, created: t.created, customer: ME.name, phone: ME.phone, party: t.party_name, account: t.party, kind: t.kind, provider: t.provider, amount: t.amount, fee: t.fee || 0, currency: t.currency, status: t.status});

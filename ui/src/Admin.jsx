@@ -9,7 +9,7 @@ const both = (d, f) => usd(d) + (f ? ` + ${f.toLocaleString("en-US")} CDF` : "")
 const sum = (rows, key = "amount") => both(...["USD", "CDF"].map(c => rows.filter(x => x.currency === c).reduce((s, x) => s + x[key], 0)));
 const when = s => new Date(s * 1000).toLocaleString("en-GB", {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"});
 const words = s => String(s).replace(/_/g, " ");
-const TONE = {active: "ok", succeeded: "ok", verified: "ok", answered: "ok", pending: "wait", frozen: "wait", open: "wait", failed: "bad", blocked: "bad", rejected: "bad", suspended: "bad", paused: "bad", closed: "", none: ""};
+const TONE = {refunded: "bad", active: "ok", succeeded: "ok", verified: "ok", answered: "ok", pending: "wait", frozen: "wait", open: "wait", failed: "bad", blocked: "bad", rejected: "bad", suspended: "bad", paused: "bad", closed: "", none: ""};
 const State = ({v}) => <span className={"state " + (TONE[v] || "")}>{words(v)}</span>;
 const href = page => "#" + (window.__OFFLINE__ ? "portal/" : "") + encodeURIComponent(page);
 
@@ -102,6 +102,16 @@ function Accounts({c, run, noun = "account"}) {
   </div>;
 }
 
+// float and payout requests waiting for an answer
+function Asks({rows, run}) {
+  return rows.map(a => <Card key={a.id} title={`${a.name} asks ${a.kind === "float" ? `for ${usd(a.amount)} float` : "to be paid out"}`}>
+    <p className="sub">{when(a.at)}{a.note ? ` · ${a.note}` : ""}</p>
+    {a.kind === "float" && <Fields name={"approve-" + a.id} label="Approve and add float" fields={[["note", "Cash or bank reference"]]}
+      onSubmit={v => run("ask_decide", {id: a.id, approve: true, note: v.note}, `${usd(a.amount)} added to ${a.name}.`)} />}
+    <Fields name={"reject-" + a.id} label="Decline" fields={[["note", "Reason (they see it)"]]} onSubmit={v => run("ask_decide", {id: a.id, approve: false, note: v.note}, "Request declined.")} />
+  </Card>);
+}
+
 const PAGES = {
   "Overview": ({data, extra, run}) => {
     const ok = data.txs.filter(t => t.status === "succeeded"), done = data.txs.filter(t => t.status !== "pending");
@@ -109,6 +119,7 @@ const PAGES = {
     const days = Array.from({length: 7}, (_, i) => { const d = new Date(Date.now() - (6 - i) * 864e5); return [d.toLocaleDateString("en-GB", {weekday: "short", day: "numeric"}), ok.filter(t => new Date(t.created * 1000).toDateString() === d.toDateString()).length] });
     const tasks = [["Pending payments", data.txs.filter(t => t.status === "pending").length, "Transactions"], ["Identity checks waiting", extra.kycPending, "KYC verification"],
       ["Open wrong-transfer cases", extra.disputesOpen, "Fraud & disputes"], ["Unanswered support messages", data.support.filter(s => s.status === "open").length, "Support messages"],
+      ["Float requests", data.asks.filter(a => a.kind === "float").length, "Agents"], ["Payout requests", data.asks.filter(a => a.kind === "settle").length, "Settlements"],
       ["Accounts frozen or blocked", data.customers.filter(c => c.status !== "active").length, "Customers"]].filter(x => extra.names.includes(x[2]));
     return <>
       <Stats items={[["Customers", data.customers.length, extra.names.includes("Customers") && "Customers"], ["Transaction volume", sum(ok), extra.names.includes("Transactions") && "Transactions"],
@@ -143,12 +154,12 @@ const PAGES = {
     detail={m => <><p className="sub">A suspended merchant cannot be paid. Money already owed stays until you settle it.</p>
       <div className="acts"><Act data-do="merchant" danger={m.active} run={() => run("merchant_status", {code: m.code, active: !m.active}, `${m.name}: ${m.active ? "suspended" : "active"}.`)}>{m.active ? "Suspend merchant" : "Reactivate merchant"}</Act>
         <a className="mini" href={href("Settlements")}>Settlements</a></div></>} />,
-  "Agents": ({data, run}) => <Table name="agents" rows={data.agents} columns={["Outlet", "Phone", "Float", "Status"]} cells={a => [a.name, a.phone, usd(a.usd), a.status]}
+  "Agents": ({data, run}) => <><Asks rows={data.asks.filter(a => a.kind === "float")} run={run} /><Table name="agents" rows={data.agents} columns={["Outlet", "Phone", "Float", "Status"]} cells={a => [a.name, a.phone, usd(a.usd), a.status]}
     detail={a => <>
       <Fields name="float" label="Add float" fields={[["amount", "Amount in USD", "text"], ["reference", "Cash or bank reference"]]}
         onSubmit={v => { let amount; try { amount = cents(v.amount) } catch (e) { return run.fail(e.message) } return run("agent_float", {id: a.id, amount, reference: v.reference}, `${usd(amount)} added to ${a.name}.`) }} />
       <Accounts c={a} run={run} noun="outlet" />
-    </>} />,
+    </>} /></>,
   "Payment providers": ({data, extra, run}) => <div className="cards">{PROVIDERS.map(([id, name]) => {
     const rows = data.txs.filter(t => t.provider === id), done = rows.filter(t => t.status !== "pending"), ok = rows.filter(t => t.status === "succeeded"), on = !extra.off.includes(id);
     return <Card key={id} title={name}><State v={on ? "active" : "paused"} />
@@ -156,6 +167,7 @@ const PAGES = {
       {extra.names.includes("Payment services") && <Act data-provider={id} danger={on} run={() => run.service(id, !on, name)}>{on ? "Pause provider" : "Resume provider"}</Act>}</Card>;
   })}</div>,
   "Settlements": ({data, run}) => <>
+    <Asks rows={data.asks.filter(a => a.kind === "settle")} run={run} />
     <div className="cards">{data.merchants.map(m => <Card key={m.code} title={m.name}><div className="rate">{both(m.usd, m.cdf)}</div><p className="sub">waiting to be paid to the merchant</p>
       {m.usd > 0 || m.cdf > 0 ? <Fields name={"settle-" + m.code} label="Mark as settled" fields={[["bank_ref", "Bank transfer reference"]]} onSubmit={v => run("settle", {code: m.code, bank_ref: v.bank_ref}, `${m.name} settled.`)} />
         : <p className="sub">Nothing to settle.</p>}</Card>)}</div>

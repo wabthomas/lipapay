@@ -445,3 +445,19 @@ html[data-theme=dark] #app #view .kycbanner,html[data-theme=dark] #app #view .fi
 #view .viewfinder .camnote .btn{width:auto;min-height:0;padding:8px 16px;font-size:12px;border-radius:12px}
 /* the receipt stands still */
 #view.enter>.screen:has([data-receipt]),#view.enter>.screen:has([data-receipt])>*,#view .badge,#view .badge *,#app .sheetlayer:has(.receiptimg) *{animation:none!important}
+
+/* portals: forms, row buttons and payment codes */
+.pform{max-width:520px}.pform form{margin-top:8px}.tablefind{width:100%;max-width:320px;margin:0 0 10px;padding:8px 12px;border:1px solid #8884;border-radius:10px;font:inherit}
+.rowacts{min-width:190px}.rowacts .acts{display:flex;gap:6px;flex-wrap:wrap;margin:0}
+.rowacts .confirm{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}.rowacts .confirm input{width:100px;margin:0;padding:6px 10px}
+.paycode{display:flex;flex-direction:column;align-items:center;gap:8px;margin-top:14px;text-align:center}.paycode .qrframe{max-width:190px;width:100%}.paycode b{letter-spacing:.08em;font-size:17px}
+@media(max-width:700px){
+  .shell table.stack,.shell table.stack tbody,.shell table.stack tr,.shell table.stack td{display:block;width:100%}
+  .shell table.stack thead{display:none}
+  .shell table.stack tr{padding:8px 0;border-bottom:1px solid #8883}
+  .shell table.stack td{display:flex;justify-content:space-between;gap:12px;padding:3px 0;border:0;text-align:right;overflow-wrap:anywhere}
+  .shell table.stack td[data-label]::before{content:attr(data-label);opacity:.55;text-align:left;flex:none}
+  .shell table.stack td.actcell{display:block;text-align:left;padding-top:6px}.shell table.stack td.actcell:empty{display:none}
+  .shell table.stack .rowacts{min-width:0}
+}
+.shell .topbar::before{display:none}   /* it covered the phone menu */

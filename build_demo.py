@@ -35,15 +35,19 @@ function quote(b) {
   if (ME.status && ME.status !== "active") fail("Payments from your account are paused. Contact support.");
   let {kind, provider, party, amount} = b, name;
   need(["airtime", "merchant", "request"].includes(kind) ? kind : provider);
-  if (kind === "request") { party = String(party).trim().toUpperCase(); const r = requests[party]; fail(r ? "You cannot pay your own request." : "That payment code is unknown.") }
-  const cur = b.currency || "USD"; check(amount, cur);
+  let asked;
+  if (kind === "request") { party = String(party).trim().toUpperCase(); asked = requests[party];
+    if (!asked || asked.tx_ref) fail("That payment code is unknown or already paid.");
+    if (asked.owner !== "merchant") fail("You cannot pay your own request.");
+    amount = asked.amount; provider = "lipa"; name = MERCHANTS.CITY01 }
+  const cur = asked?.currency || b.currency || "USD"; check(amount, cur);
   if (kind === "transfer") { party = phone(party); if (party === ME.phone) fail("You cannot send money to yourself.");
     if (provider === "lipa" && party !== "+243810000001") fail("No LIPA wallet uses that number. Try 810 000 001.");
     const net = {airtel: "Airtel Money", orange: "Orange Money", mpesa: "Vodacom M-Pesa", afrimoney: "Afrimoney"}[provider], known = PEOPLE[party];
     name = provider === "lipa" ? known : known ? known + " · " + net : net + " · " + party }
   else if (kind === "merchant") { party = String(party).trim().toUpperCase(); name = MERCHANTS[party] || fail("Unknown merchant code."); if ((ME.merchantsOff || []).includes(party)) fail("This merchant cannot take payments right now.") }
   else if (kind === "bill") { if (!/^[A-Za-z0-9-]{4,20}$/.test(party)) fail("Enter the account number (4–20 characters)."); name = BILL[provider] }
-  else { party = phone(party); name = "Airtime · " + (PEOPLE[party] || party) }
+  else if (kind === "airtime") { party = phone(party); name = "Airtime · " + (PEOPLE[party] || party) }
   const f = ME.fees, pct = bp => Math.floor((amount * bp + 5000) / 10000);
   const fee = kind === "transfer" && provider !== "lipa" ? Math.max(units(f.mobile_min, cur), pct(f.mobile_bp)) : kind === "bill" ? units(f.bill_flat, cur) : kind === "airtime" ? pct(f.airtime_bp) : 0;
   const inUsd = (v, c) => c === "CDF" ? Math.floor(v * 100 / ME.cdf_rate) : v;
@@ -75,7 +79,8 @@ const routes = {
     t.balance_after = ME[wallet(q.currency)];
     if (q.kind === "transfer" && q.provider === "lipa") t.freeze_until = t.created + 1800;
     if (t.status === "pending") setTimeout(() => t.status = "succeeded", 8000);
-    if (q.kind === "merchant") D.merchants.find(m => m.code === q.party)[q.currency === "CDF" ? "cdf" : "usd"] += q.amount;
+    if (q.kind === "merchant" || q.kind === "request") D.merchants.find(m => m.code === (q.kind === "request" ? "CITY01" : q.party))[q.currency === "CDF" ? "cdf" : "usd"] += q.amount;
+    if (q.kind === "request") requests[q.party].tx_ref = t.ref;
     ME.transactions.unshift(t); return t;
   },
   deposit(b) {
@@ -146,6 +151,7 @@ const routes = {
 };
 __ADMIN__
 __ACCOUNT__
+__PORTAL__
 window.fetch = async (url, opts = {}) => {
   try { const out = routes[url.replace("api/", "")](JSON.parse(opts.body || "{}"), (opts.headers?.Authorization || "").slice(7)); return {ok: true, status: 200, json: async () => structuredClone(out)} }
   catch (e) { return {ok: false, status: 400, json: async () => ({error: e.message})} }
@@ -157,7 +163,7 @@ window.__OFFLINE__ = true;
 dump = lambda o: json.dumps(o).replace("</", "<\\/")
 safe = lambda js: js.replace("</script", "<\\/script")
 css = Path("web/assets/app.css").read_text()
-scripts = [MOCK.replace("__ADMIN__", Path("demo_admin.js").read_text()).replace("__ACCOUNT__", Path("demo_account.js").read_text()).replace("__ME__", dump(me)).replace("__DATA__", dump(snapshot)), safe(Path("web/assets/app.js").read_text())]
+scripts = [MOCK.replace("__ADMIN__", Path("demo_admin.js").read_text()).replace("__ACCOUNT__", Path("demo_account.js").read_text()).replace("__PORTAL__", Path("demo_portal.js").read_text()).replace("__ME__", dump(me)).replace("__DATA__", dump(snapshot)), safe(Path("web/assets/app.js").read_text())]
 Path("demo.html").write_text(
     '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
     f"<title>LIPAPay demo</title><style>{css}</style></head><body><div id=\"root\"></div>"

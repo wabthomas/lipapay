@@ -114,7 +114,7 @@ with sync_playwright() as p:
     expect(page.locator("#code")).to_be_visible()
     page.goto(URL + "map.html")
     assert page.locator("a.card").count() >= 12
-    for phone, count in (("990000001", 22), ("990000002", 10), ("990000003", 9)):
+    for phone, count in (("990000001", 22), ("990000002", 10), ("990000003", 10)):
         page.goto(URL + "portal.html?signin=1")
         page.fill("#phone", phone)
         page.fill("#pin", "4826")
