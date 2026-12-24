@@ -63,12 +63,15 @@ export function SettingsPage({me, flow, refresh}) {
         <button type="button" className="searchbtn" aria-label={t("Search")} aria-expanded={query !== null} onClick={() => setQuery(query === null ? "" : null)}>{query === null ? <Search size={19} /> : <X size={19} />}</button>
       </div>}>{t("Settings")}</Title>
       <div className="card idcard">
-        <button type="button" className="idphoto" aria-label={t("Change photo")} onClick={() => go("account")}>
-          <i>{me.photo ? <img src={me.photo} alt="" /> : <User size={32} />}</i><small>{t("Tap to upload")}</small></button>
-        <div>
-          <h3>{me.name}{verified && <BadgeCheck size={18} className="tick-ok" aria-hidden="true" />}</h3>
+        <div className="idleft">
+          <button type="button" className="idphoto" aria-label={t("Change photo")} onClick={() => go("account")}>
+            <i>{me.photo ? <img src={me.photo} alt="" /> : <User size={32} />}</i></button>
           <button type="button" className={"kycpill " + me.kyc.status} data-kyc={me.kyc.status} onClick={() => open("verify")}>
             {verified ? <BadgeCheck size={14} /> : me.kyc.status === "pending" ? <Clock size={14} /> : <ShieldAlert size={14} />}{t(kyc)}</button>
+          {!me.photo && <small aria-hidden="true">{t("Tap to upload")}</small>}
+        </div>
+        <div>
+          <h3>{me.name}{verified && <BadgeCheck size={18} className="tick-ok" aria-hidden="true" />}</h3>
           <p><Fingerprint size={14} />{t("Client ID")}: <b>{a.client_id}</b><button type="button" className="copyid" aria-label={t("Copy")} onClick={copy}><Copy size={14} /></button></p>
           <p><User size={14} /><b>{t("Individual Account")}</b></p>
           <p><Calendar size={14} />{t("Member since")} <b>{new Date(a.since * 1000).getFullYear()}</b></p>
