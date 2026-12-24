@@ -772,6 +772,18 @@ class App(Care, Disputes, Ratings, Kyc, Admin, Account, Business):
     def stamp(self, at):
         return time.strftime("%d %b %Y %H:%M", time.gmtime(at + 3600))
 
+    def read_only(self, build, user):
+        """Builds a screen from a local copy of the records when the database is across the network."""
+        if not hasattr(self.db, "snapshot"):
+            return build(user)
+        hosted, copy = self.db, self.db.snapshot()
+        self.db = copy
+        try:
+            return build(user)
+        finally:
+            self.db = hosted
+            copy.close()
+
     def handle(self, method, path, body, token):
         status, out = self._handle(method, path, body, token)
         mail = out.pop("_mail", None) if isinstance(out, dict) else None
@@ -802,7 +814,7 @@ class App(Care, Disputes, Ratings, Kyc, Admin, Account, Business):
                     user = self.authenticate(token)
                     if user["role"] != "customer":
                         raise ApiError("Use the business portal for this account.", 403)
-                    out = (self.me(user) if path == "/api/me" else
+                    out = (self.read_only(self.me, user) if path == "/api/me" else
                            self.quote(user, body) if path == "/api/quote" else self.pay(user, body))
                 elif (method, path) == ("POST", "/api/lookup"):
                     user = self.authenticate(token)
@@ -856,7 +868,7 @@ class App(Care, Disputes, Ratings, Kyc, Admin, Account, Business):
                 elif (method, path) == ("POST", "/api/agent/cash"):
                     out = self.agent_cash(self.authenticate(token), body)
                 elif (method, path) == ("GET", "/api/portal"):
-                    out = portal_data(self, self.authenticate(token), ApiError)
+                    out = self.read_only(lambda user: portal_data(self, user, ApiError), self.authenticate(token))
                 else:
                     raise ApiError("Not found.", 404)
                 self.stamp_balances()

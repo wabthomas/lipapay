@@ -49,7 +49,7 @@ class Postgres:
     def __init__(self, url, schema):
         if not re.fullmatch(r"[a-z_][a-z0-9_]*", schema):
             raise ValueError("bad schema name")
-        self.url, self.schema, self.cache = url, schema, None
+        self.url, self.schema, self.cache, self.shape = url, schema, None, None
         self.open()
 
     def open(self):
@@ -133,10 +133,34 @@ class Postgres:
         return self.cache
 
     def executescript(self, script):
-        self.cache = None
+        self.cache = self.shape = None
         script = re.sub(r"\bid INTEGER PRIMARY KEY\b", "id BIGSERIAL PRIMARY KEY", script)
         script = re.sub(r"\bINTEGER\b", "BIGINT", script)
         self.pg.execute(re.sub(r"\bREAL\b", "DOUBLE PRECISION", script))
+
+    def snapshot(self):
+        """Every record, fetched in one round trip into a throwaway SQLite database. Screens that only read make
+        dozens of small queries; against a hosted database each one would cross the network."""
+        if self.shape is None:
+            self.shape = {}
+            for table, column in self.pg.execute("SELECT table_name, column_name FROM information_schema.columns WHERE table_schema=%s "
+                                                 "AND table_name!='otps' ORDER BY table_name, ordinal_position", (self.schema,)):
+                self.shape.setdefault(table, []).append(column)
+
+        def pick(table, column):          # identity photos are large: only those still waiting for review travel
+            if table == "kyc" and column in ("document", "selfie", "turned"):
+                return f"CASE WHEN status='pending' THEN {column} WHEN {column} IS NOT NULL THEN '1' END AS {column}"
+            return column
+        query = "SELECT " + ", ".join(
+            f"(SELECT COALESCE(json_agg(x), '[]') FROM (SELECT {', '.join(pick(t, c) for c in cols)} FROM {t}) x)"
+            for t, cols in self.shape.items())
+        copy = sqlite3.connect(":memory:", check_same_thread=False, isolation_level=None)
+        copy.row_factory = sqlite3.Row
+        for (table, cols), found in zip(self.shape.items(), self.pg.execute(query).fetchone()):
+            copy.execute(f"CREATE TABLE {table}({', '.join(cols)})")
+            copy.executemany(f"INSERT INTO {table} VALUES({','.join('?' * len(cols))})", [[row[c] for c in cols] for row in found])
+        copy.execute("CREATE INDEX ledger_account ON ledger(account)")
+        return copy
 
     def close(self):
         self.pg.close()
