@@ -374,6 +374,12 @@ class App(Care, Disputes, Ratings, Kyc, Admin, Account, Business):
         return {"id": service, "active": active}
 
     # ---- OTP, sign-up, sign-in
+    def find_user(self, identifier):
+        raw = str(identifier or "").strip()
+        if "@" in raw:
+            return self.one("SELECT * FROM users WHERE LOWER(email)=LOWER(?)", raw)
+        return self.one("SELECT * FROM users WHERE phone=?", normalize_phone(raw))
+
     def send_otp(self, phone, purpose, data=None):
         now = self.clock()
         old = self.one("SELECT sent FROM otps WHERE phone=?", phone)
@@ -383,19 +389,33 @@ class App(Care, Disputes, Ratings, Kyc, Admin, Account, Business):
         self.run("INSERT OR REPLACE INTO otps VALUES(?,?,?,?,0,?,?,NULL)",
                  phone, purpose, sha(phone + code), now + OTP_TTL, now, json.dumps(data or {}))
         out = {"phone": phone, "expires_in": OTP_TTL}
-        if purpose == "reset" and self.mailer:        # with Gmail set up, reset codes go by email, never on screen
+        to_email = (data or {}).get("email") if purpose == "signup" else None
+        if not to_email and purpose in ("reset", "login"):
             user = self.one("SELECT email FROM users WHERE phone=?", phone)
-            if user and user["email"]:
-                out["_mail"] = (user["email"], "Your LIPAPay PIN reset code", f"Your LIPAPay PIN reset code is {code}. It works for a few minutes. If you did not ask for it, ignore this email.")
-        elif self.demo:                      # no SMS gateway: the code is shown on screen in demo mode only
+            to_email = user["email"] if user and user["email"] else None
+        if self.mailer and to_email:
+            subjects = {
+                "signup": ("Your LIPAPay verification code",
+                           f"Welcome to LIPAPay!\n\nYour 6-digit verification code is: {code}\n\nThis code expires in 2 minutes. Never share it with anyone."),
+                "login": ("Your LIPAPay sign-in code",
+                          f"Your LIPAPay 6-digit sign-in code is: {code}\n\nThis code expires in 2 minutes. If you did not try to sign in, change your PIN immediately."),
+                "reset": ("Your LIPAPay PIN reset code",
+                          f"Your LIPAPay PIN reset code is {code}. It works for a few minutes. If you did not ask for it, ignore this email."),
+            }
+            subject, body = subjects.get(purpose, ("Your LIPAPay verification code", f"Your LIPAPay code is: {code}"))
+            out["_mail"] = (to_email, subject, body)
+            out["sent_to"] = to_email
+        elif self.demo:                      # no SMS/email gateway: the code is shown on screen in demo mode only
             out["demo_code"] = code
         return out
 
     def signup_start(self, b):
         name = str(b.get("name") or "").strip()
-        email = str(b.get("email") or "").strip() or None
+        email = str(b.get("email") or "").strip().lower() or None
         if not 2 <= len(name) <= 60:
             raise ApiError("Enter your full name.")
+        if not self.demo and not email:
+            raise ApiError("Enter your email address to receive your verification code.")
         if email and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
             raise ApiError("That email address does not look right.")
         if b.get("terms") is not True:
@@ -403,10 +423,20 @@ class App(Care, Disputes, Ratings, Kyc, Admin, Account, Business):
         phone = normalize_phone(b.get("phone"))
         if self.one("SELECT 1 FROM users WHERE phone=?", phone):
             raise ApiError("This number already has an account. Sign in or reset your PIN.", 409)
+        if email and self.one("SELECT 1 FROM users WHERE LOWER(email)=LOWER(?)", email):
+            raise ApiError("This email address already has an account. Sign in or reset your PIN.", 409)
+        if not self.demo and not self.mailer:
+            raise ApiError("Email verification is not configured on the server yet. Add LIPA_MAIL_USER and LIPA_MAIL_APP_PASSWORD.", 503)
         return self.send_otp(phone, "signup", {"name": name, "email": email})
 
     def reset_start(self, b):
-        phone = normalize_phone(b.get("phone"))
+        raw = str(b.get("phone") or b.get("email") or "").strip()
+        if "@" in raw:
+            user = self.one("SELECT * FROM users WHERE LOWER(email)=LOWER(?) AND role='customer'", raw)
+            if not user:
+                return {"phone": raw, "expires_in": OTP_TTL}
+            return self.send_otp(user["phone"], "reset")
+        phone = normalize_phone(raw)
         if not self.one("SELECT 1 FROM users WHERE phone=? AND role='customer'", phone):
             return {"phone": phone, "expires_in": OTP_TTL}   # do not reveal which numbers exist
         return self.send_otp(phone, "reset")
@@ -419,8 +449,13 @@ class App(Care, Disputes, Ratings, Kyc, Admin, Account, Business):
         return self.send_otp(phone, row["purpose"], json.loads(row["data"]))
 
     def otp_verify(self, b):
-        phone = normalize_phone(b.get("phone"))
-        row = self.one("SELECT * FROM otps WHERE phone=?", phone)
+        raw = str(b.get("phone") or b.get("email") or "").strip()
+        if "@" in raw:
+            user = self.find_user(raw)
+            phone = user["phone"] if user else ""
+        else:
+            phone = normalize_phone(raw)
+        row = self.one("SELECT * FROM otps WHERE phone=?", phone) if phone else None
         if not row or not row["code"] or self.clock() > row["expires"]:
             raise ApiError("That code has expired. Request a new one.")
         if row["tries"] >= OTP_TRIES:
@@ -471,14 +506,15 @@ class App(Care, Disputes, Ratings, Kyc, Admin, Account, Business):
         self.run("UPDATE users SET fails=0, locked=0 WHERE id=?", user["id"])
 
     def login(self, b):
-        user = self.one("SELECT * FROM users WHERE phone=?", normalize_phone(b.get("phone")))
+        identifier = b.get("phone") or b.get("email") or b.get("identifier")
+        user = self.find_user(identifier)
         if not user:
-            raise ApiError("Phone number or PIN is incorrect.", 403)
+            raise ApiError("Phone number, email, or PIN is incorrect.", 403)
         try:
             self.verify_pin(user, b.get("pin"))
         except ApiError as e:
             if e.status == 403:
-                raise ApiError("Phone number or PIN is incorrect.", 403)
+                raise ApiError("Phone number, email, or PIN is incorrect.", 403)
             raise
         if user["status"] == "blocked":
             raise ApiError("This account is blocked. Contact support.", 403)

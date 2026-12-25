@@ -52,14 +52,18 @@ export function Login({flash, refresh}) {
           if (r.code_needed) return setStep(r);       // two-factor sign-in: now ask for the code
           return signIn(Promise.resolve(r));
         }}>
-          <label htmlFor="phone">Phone number</label>
-          <div className="joined"><NetworkIcon number={number} /><CountryPicker onChosen={refresh} compact /><input id="phone" name="phone" {...phoneProps} placeholder="Your mobile number" onInput={e => setNumber(e.target.value)} /></div>
+          <label htmlFor="phone">Phone number or email</label>
+          <div className="joined">
+            {!/[A-Za-z@]/.test(number) && <><NetworkIcon number={number} /><CountryPicker onChosen={refresh} compact /></>}
+            <input id="phone" name="phone" type="text" inputMode="email" autoComplete="username" placeholder="Phone number or email address" onInput={e => setNumber(e.target.value)} />
+          </div>
           <label htmlFor="pin">Security PIN</label>
           <div className="joined">
             <input id="pin" name="pin" type={peek ? "text" : "password"} inputMode="numeric" maxLength={4} autoComplete="off" placeholder="Enter your 4-digit PIN" />
             <button type="button" aria-label={peek ? "Hide PIN" : "Show PIN"} onClick={() => setPeek(!peek)}>{peek ? <EyeOff size={18} /> : <Eye size={18} />}</button>
           </div>
-          {step && <><label htmlFor="code">Sign-in code</label><input id="code" name="code" inputMode="numeric" maxLength={6} autoComplete="one-time-code" /></>}
+          {step && <><label htmlFor="code">Sign-in code</label><input id="code" name="code" inputMode="numeric" maxLength={6} autoComplete="one-time-code" />
+            {step.sent_to && <p className="note">We sent a 6-digit code to <b>{step.sent_to}</b>.</p>}</>}
           <div className="right"><button type="button" className="link" onClick={() => go("reset")}>Forgot PIN?</button></div>
         </Form>
         <div className="center"><button className="link" onClick={() => go("signup")}>New here? Create an account</button></div>
@@ -74,11 +78,11 @@ export function Login({flash, refresh}) {
 export function SignUp({back, flow}) {
   const [doc, setDoc] = useState("");
   return (
-    <Page back={back} step="STEP 1 OF 3 · CREATE YOUR ACCOUNT" title="Create your account" sub="Start with your mobile number. We’ll verify it securely.">
+    <Page back={back} step="STEP 1 OF 3 · CREATE YOUR ACCOUNT" title="Create your account" sub="Enter your mobile number and email. We’ll send a 6-digit verification code to your email.">
       <Form label="Continue" onSubmit={async f => { flow.otp = withTimer(await api("signup", {...f, terms: f.terms === "on"})); go("otp") }}>
         <Field label="Full name" name="name" autoComplete="name" placeholder="Your full name" />
         <Field label="Mobile number" name="phone" detect {...phoneProps} />
-        <Field label="Email address (optional)" name="email" type="email" autoComplete="email" placeholder="name@example.com" />
+        <Field label="Email address" name="email" type="email" autoComplete="email" placeholder="name@example.com" required />
         <label className="check"><input type="checkbox" name="terms" /><span>I agree to the <button type="button" className="link" data-open="terms" onClick={() => setDoc("terms")}>Terms and Conditions</button>, including how my information is used.</span></label>
       </Form>
       <div className="center"><button className="link" onClick={() => go("login")}>Already have an account? Sign in</button></div>
@@ -90,10 +94,10 @@ export function SignUp({back, flow}) {
 export function Reset({back, flow}) {
   const [mode, setMode] = useState("code"), [sent, setSent] = useState("");
   const change = m => { setMode(m); setSent("") };
-  const phone = <Field label="Phone number" name="phone" detect {...phoneProps} />;
+  const phone = <Field label="Phone number or email" name="phone" type="text" inputMode="email" autoComplete="username" placeholder="Phone number or email address" />;
   return (
     <Page back={back} title="Reset your PIN" sub={mode === "help" ? "Ask support for help. After checking who you are, they email a reset code to the address on your account."
-      : mode === "have" ? "Type your number, then the code support sent to your email." : "We’ll send a code to your registered number. Your old PIN is never shown or sent."}>
+      : mode === "have" ? "Type your phone number or email, then the code sent to your email." : "We’ll send a 6-digit code to your registered email. Your old PIN is never shown or sent."}>
       {mode === "code" && <Form key="code" label="Send code" onSubmit={async f => { flow.otp = withTimer(await api("reset", f)); go("otp") }}>{phone}</Form>}
       {mode === "help" && <Form key="help" label="Ask support" onSubmit={async f => setSent((await api("reset/help", f)).message)}>{phone}</Form>}
       {mode === "have" && <Form key="have" label="Continue" onSubmit={async f => { flow.ticket = (await api("otp/verify", f)).ticket; flow.otp = {purpose: "reset"}; go("newpin") }}>
@@ -114,8 +118,8 @@ export function Otp({back, flow}) {
   if (!otp) return null;
   const left = Math.max(0, Math.round((otp.until - now) / 1000));
   return (
-    <Page back={back} step="STEP 2 OF 3 • VERIFY YOUR NUMBER" title="Verify your number" sub="If the number is eligible, we sent a 6-digit code by SMS to">
-      <div className="split"><b>{otp.phone}</b><button className="link" onClick={() => go("login")}>Change number</button></div>
+    <Page back={back} step="STEP 2 OF 3 • VERIFY YOUR ACCOUNT" title="Verify your email" sub={otp.sent_to ? "We sent a 6-digit verification code by email to" : "If the account is eligible, we sent a 6-digit verification code to"}>
+      <div className="split"><b>{otp.sent_to || otp.phone}</b><button className="link" onClick={() => go("login")}>Change account</button></div>
       <Form label="Verify & continue" onSubmit={async f => { flow.ticket = (await api("otp/verify", {phone: otp.phone, code: f.code})).ticket; go("newpin") }}>
         <Boxes label="Verification code" name="code" length={6} masked={false} />
         <p className="hint">{left ? `Code expires in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}` : "Code expired. Request a new one."}</p>

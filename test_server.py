@@ -753,5 +753,49 @@ class IntegrationsTest(unittest.TestCase):
         self.assertEqual(code, 200)
 
 
+class EmailAuthTests(unittest.TestCase):
+    def test_production_email_signup_and_email_login(self):
+        sent = []
+        app = App(demo=False, open_demo=False, admin_phone="+243990000001", staff_pin="7391")
+        app.mailer = lambda to, subject, body: sent.append((to, subject, body))
+
+        # Email is required in production
+        code, _ = app.handle("POST", "/api/signup", {"name": "Alice Test", "phone": "820000001", "terms": True}, None)
+        self.assertEqual(code, 400)
+
+        # Signup sends 6-digit OTP by email and does not expose demo_code
+        code, res = app.handle("POST", "/api/signup", {
+            "name": "Alice Test", "phone": "820000001", "email": "Alice@Example.com", "terms": True
+        }, None)
+        self.assertEqual(code, 200)
+        self.assertEqual(res["sent_to"], "alice@example.com")
+        self.assertNotIn("demo_code", res)
+        self.assertEqual(len(sent), 1)
+        self.assertEqual(sent[0][0], "alice@example.com")
+
+        import re
+        otp = re.search(r"\b(\d{6})\b", sent[0][2]).group(1)
+        code, ver = app.handle("POST", "/api/otp/verify", {"phone": "820000001", "code": otp}, None)
+        self.assertEqual(code, 200)
+        code, created = app.handle("POST", "/api/pin", {"ticket": ver["ticket"], "pin": "4321", "confirm": "4321"}, None)
+        self.assertEqual(code, 200)
+        # New production account starts at $0.00
+        code, me = app.handle("GET", "/api/me", {}, created["token"])
+        self.assertEqual(code, 200)
+        self.assertEqual(me["balance"], 0)
+
+        # Sign in using email address (case-insensitive)
+        code, login_res = app.handle("POST", "/api/login", {"phone": "ALICE@example.com", "pin": "4321"}, None)
+        self.assertEqual(code, 200)
+        self.assertIn("token", login_res)
+
+        # Duplicate email is rejected
+        code, _ = app.handle("POST", "/api/signup", {
+            "name": "Other User", "phone": "820000002", "email": "alice@example.com", "terms": True
+        }, None)
+        self.assertEqual(code, 409)
+        app.db.close()
+
+
 if __name__ == "__main__":
     unittest.main()

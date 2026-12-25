@@ -13,13 +13,15 @@ EMAIL = r"[^@\s]+@[^@\s]+\.[^@\s]+"
 
 def gmail_sender():
     """Sends through Gmail when LIPA_MAIL_USER and LIPA_MAIL_APP_PASSWORD are set; otherwise None."""
-    user, password = os.environ.get("LIPA_MAIL_USER"), os.environ.get("LIPA_MAIL_APP_PASSWORD")
+    user = (os.environ.get("LIPA_MAIL_USER") or "").strip()
+    password = (os.environ.get("LIPA_MAIL_APP_PASSWORD") or "").replace(" ", "").strip()
+    sender = (os.environ.get("LIPA_MAIL_FROM") or user).strip()
     if not user or not password:
         return None
 
     def send(to, subject, body):
         message = EmailMessage()
-        message["From"], message["To"], message["Subject"] = user, to, subject
+        message["From"], message["To"], message["Subject"] = sender, to, subject
         message.set_content(body)
         with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=10) as server:
             server.login(user, password)
