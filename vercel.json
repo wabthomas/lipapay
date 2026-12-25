@@ -1,0 +1,15 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "api/index.py": {
+      "includeFiles": "web/**",
+      "excludeFiles": "{mobile/**,ui/**,demo.html,*.svg,*.png,*.apk,test_*.py,e2e.py,build_demo.py,make_mobile.py,export_figma.py,intro-preview.html}"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": "/api/index.py"
+    }
+  ]
+}
