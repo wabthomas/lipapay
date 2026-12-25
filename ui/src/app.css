@@ -1,9 +1,9 @@
 @font-face{font-family:"Inter";font-style:normal;font-weight:100 900;font-display:swap;src:url("@fontsource-variable/inter/files/inter-latin-wght-normal.woff2") format("woff2")}
 @font-face{font-family:"Jakarta";font-style:normal;font-weight:800;font-display:swap;src:url("@fontsource/plus-jakarta-sans/files/plus-jakarta-sans-latin-800-normal.woff2") format("woff2")}
 :root{--shadow:0 1px 2px #1019280a,0 4px 14px #1019280d;--line:#ececf0}
-body{font-family:"Inter",system-ui,sans-serif;background:radial-gradient(circle at 20% 0,#f4d9da,#e4e4e8 55%);-webkit-font-smoothing:antialiased;font-feature-settings:"cv11"}
+body{font-family:"Inter",system-ui,sans-serif;background:var(--canvas);-webkit-font-smoothing:antialiased;font-feature-settings:"cv11"}
 #root{display:contents}
-#app{box-shadow:0 30px 70px #0000002e}
+#app{box-shadow:none}
 .screen{min-height:100%}
 #view.enter>.screen{animation:none}
 #view.enter>.screen>*{animation:rise .4s calc(var(--i,0)*45ms) ease-out backwards}
@@ -73,7 +73,7 @@ section{flex:1;min-width:0;padding:28px}section>*{animation:rise .35s backwards}
 @media(max-width:700px){.shell{display:block}aside{width:auto;display:flex;overflow-x:auto;padding:8px;gap:4px}aside .logo,aside .sep{display:none}aside a{white-space:nowrap}section{padding:16px}}
 @media(max-width:430px){body{background:var(--canvas)}#app{box-shadow:none}}
 /* the white sheet always reaches the bottom of the screen */
-#view.auth{display:flex;flex-direction:column}#view.auth>*{flex-shrink:0}#view.auth>.sheet{flex:1 0 auto;min-height:0}
+#view.auth,#view.auth>.screen{display:flex;flex-direction:column;min-height:100%}#view.auth>*{flex-shrink:0}#view.auth>.sheet,#view.auth>.screen>.sheet{flex:1 0 auto;min-height:0}
 /* Back stays at the top of the screen while the page scrolls */
 #view:not(.auth) .screen>.back,.shell section>.back{position:sticky;top:8px;z-index:5;box-shadow:0 4px 14px #0002}
 .floatback{position:sticky;top:8px;height:0;z-index:5;padding-left:20px}
@@ -227,7 +227,7 @@ button.face{padding:0;border:0;color:inherit;overflow:hidden;cursor:pointer}
 .curswitch.light button{color:var(--grey);padding:6px 14px}
 .curswitch.light button[aria-pressed=true]{background:var(--red);color:#fff}
 /* night mode (logo tiles stay white so the brand logos remain readable) */
-html[data-theme=dark] body{background:#08080a}
+html[data-theme=dark] body{background:#121214}
 html[data-theme=dark] #app{--canvas:#121214;--grey:#9ea3ad;--pink:#3b1f23;--line:#33333a;background:#121214;color:#ececf0;color-scheme:dark}
 html[data-theme=dark] #app #demo{background:#33290f;color:#f0d78a}
 html[data-theme=dark] #app .card,html[data-theme=dark] #app .tile,html[data-theme=dark] #app .method,html[data-theme=dark] #app .method.on,html[data-theme=dark] #app .btn.alt,html[data-theme=dark] #app .langs button,html[data-theme=dark] #app .pill,html[data-theme=dark] #app .photobtn,html[data-theme=dark] #app .back,html[data-theme=dark] #app #view .back,html[data-theme=dark] #app .floatback .back,html[data-theme=dark] #app .floatback span,html[data-theme=dark] #app .searchbtn,html[data-theme=dark] #app .searchwrap,html[data-theme=dark] #app #view .searchwrap input.search,html[data-theme=dark] #app .sheet,html[data-theme=dark] #app .drawer,html[data-theme=dark] #app .op:not(.logo-op){background:#1f1f24;border-color:#33333a}
