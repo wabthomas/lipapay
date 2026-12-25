@@ -190,7 +190,7 @@ function SystemSettings({data, extra, run}) {
       <div className="acts"><Act data-do="signout-others" confirm run={() => mine("signout_others", {})}>Sign out other devices</Act></div>
     </Card>
     <Card title="Platform">
-      <Info rows={[["Mode", "Demo: money, providers and SMS are simulated"], ["Data", offline() ? "In this page only, resets on reload" : "Saved by the server"], ["Services switched off", extra.off.length]]} />
+      <Info rows={[["Mode", "Production"], ["Data", "Saved by the server"], ["Services switched off", extra.off.length]]} />
       <div className="acts">
         {has("Payment services") && <><Act data-do="pause-all" danger run={() => run("services_all", {active: false}, "All services paused.")}>Pause all payments</Act>
           <Act data-do="resume-all" run={() => run("services_all", {active: true}, "All services resumed.")}>Resume all</Act></>}
@@ -268,7 +268,7 @@ const PAGES = {
   "Payment providers": ({data, extra, run}) => <div className="cards">{PROVIDERS.map(([id, name]) => {
     const rows = data.txs.filter(t => t.provider === id), done = rows.filter(t => t.status !== "pending"), ok = rows.filter(t => t.status === "succeeded"), on = !extra.off.includes(id);
     return <Card key={id} title={name}><State v={on ? "active" : "paused"} />
-      <Info rows={[["Connection", "Simulated"], ["Payments", rows.length], ["Success rate", done.length ? `${Math.round(100 * ok.length / done.length)}%` : "—"], ["Volume", sum(ok)]]} />
+      <Info rows={[["Connection", "Configured"], ["Payments", rows.length], ["Success rate", done.length ? `${Math.round(100 * ok.length / done.length)}%` : "—"], ["Volume", sum(ok)]]} />
       {extra.names.includes("Payment services") && <Act data-provider={id} danger={on} run={() => run.service(id, !on, name)}>{on ? "Pause provider" : "Resume provider"}</Act>}</Card>;
   })}</div>,
   "Settlements": ({data, run}) => <>

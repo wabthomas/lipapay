@@ -182,7 +182,6 @@ export default function Integrations({integrations, run}) {
         <h3>API integrations</h3>
         <p className="sub">
           Owner only. Store credentials for WhatsApp, PawaPay, and Google Cloud. Saved keys are masked and never shown again in full.
-          Live provider requests are not wired yet in this demo server.
         </p>
       </div>
       <div className="apiGrid">

@@ -28,7 +28,7 @@ function draw({head, amount, status, color, rows}) {
     write(k, 70, y, 34, {fill: "#6d6d76", max: 340});
     write(String(v), W - 70, y, 36, {weight: 600, align: "right", max: 580});
   });
-  write(t("Demo receipt. No real money moved."), W / 2, H - 55, 30, {fill: "#8a8a93", align: "center"});
+  write(t("LIPAPay official transaction receipt"), W / 2, H - 55, 30, {fill: "#8a8a93", align: "center"});
   return canvas.toDataURL("image/png");
 }
 

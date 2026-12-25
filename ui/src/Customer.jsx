@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from "react";
-import {api, customerToken, go, offline, skipSignIn, signedOut, setSignedOut, useHash, setRate} from "./lib.js";
+import {api, customerToken, go, setSignedOut, useHash, setRate} from "./lib.js";
 import {hasLang, t} from "./i18n.js";
 import {notify} from "./notify.js";
 import "./theme.js";
@@ -47,8 +47,7 @@ export default function Customer({hash}) {
   useEffect(() => {
     let live = true;
     (async () => {
-      if (!customerToken.get() && skipSignIn() && !signedOut() && (isPrivate || page === "login")) { try { customerToken.set((await api("demo", {role: "customer"})).token) } catch {} }
-      if (page === "login" && skipSignIn() && customerToken.get()) return go("home");
+      if (page === "login" && customerToken.get()) return go("home");
       if (customerToken.get()) setSignedOut(false);      // signed in again
       if (!isPrivate) return;
       if (!customerToken.get()) return go("login");
@@ -90,7 +89,6 @@ export default function Customer({hash}) {
   return (
     <div id="app">
       <Splash />
-      <div id="demo">{offline() ? "Offline demo · PIN 1234 · nothing is real" : "Demo · simulated money, providers and SMS"}</div>
       <main id="view" ref={view} className={(auth ? "auth " : "") + (auth && back ? "hasback " : "") + (page === "login" ? "welcome " : "") + "enter"}>
         <div className="screen" key={page + (ready ? "" : "-wait")}>
           {back && auth && <div className="floatback">{back}<span>{t(AUTH_TITLES[page])}</span></div>}

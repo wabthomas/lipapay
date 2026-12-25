@@ -18,7 +18,6 @@ export function AboutPage() {
       <AboutArt />
       <p>{t("LIPAPay is a digital wallet that aims to make moving money in the Democratic Republic of the Congo simpler and safer.")}</p>
       {VALUES.map(([Icon, head, text]) => <div className="card aboutrow" key={head}><i><Icon size={22} /></i><div><b>{t(head)}</b><p className="sub">{t(text)}</p></div></div>)}
-      <p className="hint">{t("This is a demonstration version: money, providers and SMS are simulated.")}</p>
     </>
   );
 }

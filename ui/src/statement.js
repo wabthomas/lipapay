@@ -8,7 +8,7 @@ export const line = t => `${date(t.created)}  ${t.ref}  ${String(t.kind).replace
 export function transcript(who, rows) {
   const single = rows.length === 1;
   const head = [single ? "LIPAPay transaction transcript" : "LIPAPay account statement", `Customer: ${who.name}   ${who.phone}${who.client_id ? "   " + who.client_id : ""}`,
-    `Printed: ${date(Date.now() / 1000)}`, "Demo record: no real money was moved.", ""];
+    `Printed: ${date(Date.now() / 1000)}`, "Official LIPAPay transaction record.", ""];
   const body = single ? (([t]) => [`Reference: ${t.ref}`, `Date: ${date(t.created)}`, `Type: ${String(t.kind).replace(/_/g, " ")}`, `Other party: ${t.party ?? t.party_name}`,
     `Amount: ${amount(t.amount, t.currency)}`, `Fee: ${amount(t.fee || 0, t.currency)}`, `Status: ${t.status}`])(rows)
     : rows.flatMap(t => [`${date(t.created)}   ${t.ref}   ${t.status}`, `    ${String(t.kind).replace(/_/g, " ")} - ${t.party ?? t.party_name}   ${amount(t.amount, t.currency)}${t.fee ? ` (fee ${amount(t.fee, t.currency)})` : ""}`]);
@@ -51,7 +51,7 @@ export function pdf(who, rows, period = "All transactions") {
         put(490, y, t.status, 8, false, t.status === "succeeded" ? "0.08 0.5 0.25" : RED));
       y -= 22;
     });
-    d.push(put(40, 40, "Demo record: no real money was moved. LIPAPay support can confirm any reference on this document.", 8, false, GREY));
+    d.push(put(40, 40, "LIPAPay support can confirm any reference on this document.", 8, false, GREY));
     const text = d.join("\n");
     objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${6 + i * 2} 0 R >>`, `<< /Length ${text.length} >>\nstream\n${text}\nendstream`);
   });

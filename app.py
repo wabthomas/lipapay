@@ -21,16 +21,17 @@ def get_app():
         if _app is not None:
             return _app
         online = os.environ.get("DATABASE_URL", "")
-        open_demo = os.environ.get("LIPA_OPEN", "0" if online else "1") == "1"
-        staff_pin = os.environ.get("LIPA_STAFF_PIN") or (
-            "4826" if open_demo else f"{secrets.randbelow(10_000):04d}"
-        )
+        staff_pin = os.environ.get("LIPA_STAFF_PIN") or f"{secrets.randbelow(10_000):04d}"
+        admin_phone = os.environ.get("LIPA_ADMIN_PHONE", "+243990000001")
+        admin_name = os.environ.get("LIPA_ADMIN_NAME", "Operations Admin")
         db_target = online or os.environ.get("LIPA_DB", str(Path(tempfile.gettempdir()) / "lipapay.db"))
         instance = App(
             db_target,
-            demo=os.environ.get("LIPA_DEMO", "1") == "1",
-            open_demo=open_demo,
+            demo=False,
+            open_demo=False,
             staff_pin=staff_pin,
+            admin_phone=admin_phone,
+            admin_name=admin_name,
         )
 
         def refresh_once():
@@ -89,6 +90,9 @@ def app(environ, start_response):
     lipa = get_app()
     method = (environ.get("REQUEST_METHOD") or "GET").upper()
     path = (environ.get("PATH_INFO") or "/").split("?", 1)[0]
+
+    if path == "/api/demo":
+        return _respond(start_response, 404, b'{"error":"Not found."}')
 
     if path.startswith("/api/"):
         if method in ("GET", "POST"):

@@ -56,7 +56,6 @@ export default function Offers({me, flow}) {
           <span><small>{name}</small><b>{t(offer)}</b><em>{t(how)}</em>
             <strong>{off ? t("Unavailable") : <>{t("Pay now")}<ArrowRight size={14} /></>}</strong></span>
         </button>)}
-      <p className="hint">{t("Sample offers. Discounts are not applied to demo payments.")}</p>
     </>
   );
 }

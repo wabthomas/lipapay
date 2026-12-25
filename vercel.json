@@ -3,7 +3,7 @@
   "functions": {
     "app.py": {
       "includeFiles": "web/**",
-      "excludeFiles": "{mobile/**,ui/**,demo.html,*.svg,*.png,*.apk,test_*.py,e2e.py,build_demo.py,make_mobile.py,export_figma.py,intro-preview.html}"
+      "excludeFiles": "{mobile/**,ui/**,*.svg,*.png,*.apk,test_*.py,e2e.py,make_mobile.py,export_figma.py}"
     }
   }
 }

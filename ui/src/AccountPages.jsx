@@ -200,7 +200,7 @@ export function TwoFactorPage({me, refresh}) {
     <div className="card linkrow"><ShieldCheck size={22} /><b>{t(on ? "Enabled" : "Off")}</b></div>
     <Form key={String(on)} label={t(on ? "Turn off" : "Turn on")} onSubmit={async f => { await act("twofa", {...f, on: !on}); refresh(); setDone(on ? "Two-factor sign-in is off." : "Two-factor sign-in is on.") }}>
       <Pin />{on && me.account.password && <Secret name="password" label={t("Password")} />}
-    </Form><Done text={done} /><p className="hint">{t("Demo: no SMS is sent. The code is shown on the sign-in screen.")}</p></>;
+    </Form><Done text={done} /></>;
 }
 
 export function PasskeysPage() {

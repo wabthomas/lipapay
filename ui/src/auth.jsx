@@ -47,7 +47,6 @@ export function Login({flash, refresh}) {
       <div className="sheet">
         <h1>Welcome back</h1><p className="sub">Sign in to your <b>LIPAPay</b> account</p>
         {flash && <div className="note">{flash}</div>}
-        <button className="btn alt" type="button" onClick={() => signIn(api("demo", {role: "customer"}))}>Skip sign-in (demo)</button>
         <Form label="Sign in securely" onSubmit={async f => {
           const r = await api("login", f);
           if (r.code_needed) return setStep(r);       // two-factor sign-in: now ask for the code
@@ -60,12 +59,10 @@ export function Login({flash, refresh}) {
             <input id="pin" name="pin" type={peek ? "text" : "password"} inputMode="numeric" maxLength={4} autoComplete="off" placeholder="Enter your 4-digit PIN" />
             <button type="button" aria-label={peek ? "Hide PIN" : "Show PIN"} onClick={() => setPeek(!peek)}>{peek ? <EyeOff size={18} /> : <Eye size={18} />}</button>
           </div>
-          {step && <><label htmlFor="code">Sign-in code</label><input id="code" name="code" inputMode="numeric" maxLength={6} autoComplete="one-time-code" />
-            <p className="note">Demo code: <b id="logincode">{step.demo_code}</b></p></>}
+          {step && <><label htmlFor="code">Sign-in code</label><input id="code" name="code" inputMode="numeric" maxLength={6} autoComplete="one-time-code" /></>}
           <div className="right"><button type="button" className="link" onClick={() => go("reset")}>Forgot PIN?</button></div>
         </Form>
         <div className="center"><button className="link" onClick={() => go("signup")}>New here? Create an account</button></div>
-        <p className="hint">Demo account: 999 228 985 · PIN 1234</p>
         <p className="legal">By continuing, you agree to our <button type="button" className="link" data-open="terms" onClick={() => setDoc("terms")}>Terms &amp; Privacy Policy</button>. <button type="button" className="link" data-open="help" onClick={() => setDoc("help")}>Need help?</button></p>
         <Docs doc={doc} close={() => setDoc("")} />
       </div>
@@ -118,7 +115,6 @@ export function Otp({back, flow}) {
   return (
     <Page back={back} step="STEP 2 OF 3 • VERIFY YOUR NUMBER" title="Verify your number" sub="If the number is eligible, we sent a 6-digit code by SMS to">
       <div className="split"><b>{otp.phone}</b><button className="link" onClick={() => go("login")}>Change number</button></div>
-      {otp.demo_code && <div className="note">Demo SMS: your code is <b id="democode">{otp.demo_code}</b></div>}
       <Form label="Verify & continue" onSubmit={async f => { flow.ticket = (await api("otp/verify", {phone: otp.phone, code: f.code})).ticket; go("newpin") }}>
         <Boxes label="Verification code" name="code" length={6} masked={false} />
         <p className="hint">{left ? `Code expires in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}` : "Code expired. Request a new one."}</p>
@@ -154,7 +150,7 @@ export function Ready({me}) {
       <div className="sheet center">
         <div className="badge green succeeded"><Check size={50} strokeWidth={3} /></div>
         <div className="verified">ACCOUNT VERIFIED</div><h1>You’re all set!</h1>
-        <p className="sub">Your LIPAPay account is ready. New demo accounts start with $100 of simulated money.</p>
+        <p className="sub">Your LIPAPay account is ready.</p>
         <div className="registered"><small>REGISTERED MOBILE NUMBER</small><b>{me.phone}</b></div>
         <button className="btn go" onClick={() => go("home")}>Go to my wallet</button>
         <p className="legal">Welcome to LIPAPay</p>

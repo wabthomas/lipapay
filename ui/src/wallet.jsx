@@ -261,8 +261,6 @@ export function Amount({flow, me}) {
         {mobile && d.provider && isOff(me, d.provider) && <p className="error" role="status">{PROVIDERS[d.provider][0]}: {t("Unavailable")}</p>}
         {d.kind !== "request" && <AmountField defaultValue={d.amount && d.currency === currency() ? inputValue(d.amount) : ""} onCurrency={redraw} />}
       </Form>
-      {d.kind === "transfer" && d.provider !== "lipa" && <p className="hint">Demo outcomes: a number ending 000 is declined; ending 999 stays pending for a few seconds.</p>}
-      {d.provider === "lipa" && d.kind === "transfer" && <p className="hint">Demo recipient: 810 000 001</p>}
     </>
   );
 }
@@ -299,7 +297,7 @@ export function Receipt({flow, me, refresh}) {
     succeeded: [Check, "green", "Payment successful", "Confirmed by the server."],
     pending: [null, "amber", "Payment pending", "Your money is held while the provider confirms. Do not send it again."],
     failed: [X, "red", "Payment failed", "The provider declined it. You were not charged."]}[tx.status];
-  const kindHead = {received: "Money received", topup: "Demo credit", cash_in: "Cash deposit", cash_out: "Cash withdrawal", refund: "Money refunded", reversal: "Returned to the sender", deposit: tx.status === "pending" ? "Confirm on your phone" : "Deposit received"}[tx.kind];
+  const kindHead = {received: "Money received", topup: "Account credit", cash_in: "Cash deposit", cash_out: "Cash withdrawal", refund: "Money refunded", reversal: "Returned to the sender", deposit: tx.status === "pending" ? "Confirm on your phone" : "Deposit received"}[tx.kind];
   const rows = [[["received", "refund"].includes(tx.kind) ? "From" : "To", tx.party_name], ["Account", t(tx.currency + " account")], ...(tx.kind === "deposit" ? [["Deposit from number", tx.party]] : []), ["Amount", money(tx.amount, tx.currency)], ["Fee", money(tx.fee, tx.currency)], ["Transaction", tx.ref], ["Date", when(tx.created)]];
   const state = caseState(me, tx);
   return (
@@ -308,7 +306,7 @@ export function Receipt({flow, me, refresh}) {
       <i data-receipt="" hidden />
       {state ? <div className={`badge ${state.tone} case`} key={state.label}><Ban size={50} strokeWidth={3} /></div> :
       tx.status !== "succeeded" && <div className={`badge ${cls} ${tx.status}`} key={tx.status}>{Icon ? <Icon size={50} strokeWidth={3} /> : <Clock size={50} />}</div>}
-      <div className="center">{state ? <><h1 data-state="">{t(state.head)}</h1><p className="sub">{t(state.sub)}</p></> : <><h1>{t(kindHead || head)}</h1><p className="sub">{tx.kind === "deposit" ? "Simulated: no real money moved." : t(sub)}</p></>}</div>
+      <div className="center">{state ? <><h1 data-state="">{t(state.head)}</h1><p className="sub">{t(state.sub)}</p></> : <><h1>{t(kindHead || head)}</h1><p className="sub">{t(sub)}</p></>}</div>
       <div className="card"><dl>{rows.map(([k, v]) => <Fragment key={k}><dt>{t(k)}</dt><dd>{v}</dd></Fragment>)}</dl></div>
       <button className="btn" onClick={() => go("home")}>{t("Done")}</button>
       <div className="receiptactions">
@@ -331,7 +329,7 @@ export function PayPage({me, flow}) {
       <button type="button" className="btn" data-go="scan" onClick={() => go("scan")}><ScanLine size={18} />{t("Scan a QR code")}</button>
       {isOff(me, "merchant") ? <p className="note">{t("Merchant payments are unavailable right now.")}</p> :
       <Form label={t("Pay merchant")} onSubmit={async f => startPayment(flow, "merchant", "lipa", f.code.trim().toUpperCase())}><Field label="Merchant code" name="code" placeholder="CITY01" autoCapitalize="characters" /></Form>}
-      <h3>{t("Demo merchants")}</h3>
+      <h3>{t("Merchants")}</h3>
       {MERCHANTS.map(([c, n, Icon]) => <Row key={c} icon={Icon} title={n} note={`Code ${c}`} data-merchant={c} {...offRow(me, "merchant")} onClick={() => startPayment(flow, "merchant", "lipa", c)} />)}
       <h3>{t("More ways to pay")}</h3>
       <div className="grid two">
@@ -380,7 +378,7 @@ export function Deposit({me, flow}) {
   const chips = [...new Set([me.phone, ...me.account.linked.map(x => x.phone), ...savedNumbers()])].slice(0, 5);
   return (
     <>
-      <Title sub={t("Enter the amount, then approve the request on your phone. Demo only: no real money moves.")}>{t("Deposit using")} {!isOff(me, id) && <img className="titlelogo" src={LOGOS[id]} alt={PROVIDERS[id][0]} />}</Title>
+      <Title sub={t("Enter the amount, then approve the request on your phone.")}>{t("Deposit using")} {!isOff(me, id) && <img className="titlelogo" src={LOGOS[id]} alt={PROVIDERS[id][0]} />}</Title>
       <div className="ops">{operators.map(k => { const n = PROVIDERS[k][0]; return <button key={k} className={`op logo-op ${k === id && !isOff(me, k) ? "on" : ""}`} data-operator={k} aria-label={isOff(me, k) ? `${n}: ${t("Unavailable")}` : n} aria-pressed={k === id} title={n} disabled={isOff(me, k)} onClick={() => { setId(k); setKey(null) }}><img src={LOGOS[k]} alt="" />{isOff(me, k) && <Unavailable />}</button> })}</div>
       {allOff ? <p className="note">{t("Deposits are unavailable right now.")}</p> : <Form label={t("Deposit")} onChange={() => setKey(null)} onSubmit={async f => {
         if (isOff(me, id)) throw new Error(`${PROVIDERS[id][0]}: ${t("Unavailable")}`);

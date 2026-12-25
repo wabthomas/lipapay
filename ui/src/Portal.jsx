@@ -3,7 +3,7 @@ import {QrSvg} from "./QrCard.jsx";
 import {useEffect, useRef, useState} from "react";
 import {Bell, ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, Banknote, BarChart3, Building2, Code, Coins, DollarSign, FileText, Headphones, IdCard, LayoutDashboard, Link2, LogOut,
   Megaphone, Percent, QrCode, ScrollText, Settings, ShieldAlert, Smartphone, Store, ToggleRight, UserCog, Users, Wallet, MessageSquare, Star} from "lucide-react";
-import {api, cents, newKey, offline, portalKind, portalToken, skipSignIn, usd} from "./lib.js";
+import {api, cents, newKey, offline, portalKind, portalToken, usd} from "./lib.js";
 import {Back, Field, Form, Logo} from "./ui.jsx";
 import AdminPage from "./Admin.jsx";
 import Alarm from "./Alarm.jsx";
@@ -268,16 +268,9 @@ export default function Portal({hash}) {
   useEffect(() => { const open = e => setDesk(e.detail); addEventListener("lipa-open-case", open); return () => removeEventListener("lipa-open-case", open) }, []);
   const confirmAction = (label, hasPassword) => new Promise(resolve => setStepup({label, hasPassword, resolve}));
   const closeStepup = result => { setStepup(cur => { if (cur) cur.resolve(result); return null }) };
-  const enter = async role => {
-    if (portal && role !== portal && !offline()) { location.href = PORTAL_META[role].href; return }
-    portalToken.set(null); portalToken.set((await call("demo", {role})).token);
-    if (offline()) location.hash = "portal"; else history.replaceState(null, "", location.pathname + location.search);
-    setData(null); setFlash(""); reload();
-  };
   useEffect(() => {
     let live = true;
     (async () => {
-      if (!portalToken.get() && skipSignIn()) { try { portalToken.set((await call("demo", {role: portal || "admin"})).token) } catch {} }
       if (!portalToken.get()) return live && setData(false);
       try { const d = await call("portal"); if (live) { setData(d); setUpdatedAt(Date.now() / 1000) } } catch (e) { portalToken.set(null); if (live) { setError(e.message); setData(false) } }
     })();
@@ -298,9 +291,7 @@ export default function Portal({hash}) {
   if (data === false) {
     const meta = PORTAL_META[portal] || PORTAL_META.admin;
     return (
-      <div className="login"><h1>{meta.title}</h1><p className="sub">{skipSignIn() ? `${meta.label} demo. Tap below to enter without a PIN.` : meta.loginNote}</p>
-        {skipSignIn() && !portal && <div className="grid three">{["Admin", "Merchant", "Agent"].map(n => <button key={n} type="button" className="btn alt" onClick={() => enter(n.toLowerCase())}>{n}</button>)}</div>}
-        {skipSignIn() && portal && <button type="button" className="btn alt" onClick={() => enter(portal)}>Open {meta.label}</button>}
+      <div className="login"><h1>{meta.title}</h1><p className="sub">{meta.loginNote}</p>
         <Form label="Sign in" onSubmit={async f => { portalToken.set(null); portalToken.set((await call("login", f)).token); setError(""); reload() }}>
           <Field label="Phone number" name="phone" /><Field label="PIN" name="pin" type="password" maxLength={4} />
           <Field label="Password (only if you set one)" name="password" type="password" maxLength={64} required={false} />
@@ -308,7 +299,7 @@ export default function Portal({hash}) {
         <div className="error">{error}</div>
         {!offline() && <p className="center portallinks">
           {["admin", "merchant", "agent"].filter(r => r !== portal).map(r => <a key={r} className="link" href={PORTAL_META[r].href}>{PORTAL_META[r].label}</a>)}
-          {skipSignIn() && <a className="link" href="./">Customer app</a>}
+          <a className="link" href="./">Customer app</a>
         </p>}
       </div>
     );
@@ -333,14 +324,14 @@ export default function Portal({hash}) {
         {names.map(n => { const Icon = ICONS[n] || FileText; return <a key={n} href={link(n)} aria-current={n === page ? "page" : undefined} onClick={() => setFlash("")}><Icon size={17} />{n}{badge(n) > 0 && <i className="navbadge">{badge(n)}</i>}</a> })}
         <div className="sep" />
         {!offline() && <a href="./"><Smartphone size={17} />Customer app</a>}
-        {!skipSignIn() && <a href="#" id="out" onClick={async e => { e.preventDefault(); await call("logout", {}).catch(() => {}); portalToken.set(null); setData(false) }}><LogOut size={17} />Sign out</a>}
+        <a href="#" id="out" onClick={async e => { e.preventDefault(); await call("logout", {}).catch(() => {}); portalToken.set(null); setData(false) }}><LogOut size={17} />Sign out</a>
       </aside>
       <section key={data.role + page}>
         {canReview && <LiveReview data={data.data} updatedAt={updatedAt} href={link} />}
         {wrongPortal && <div className="note">This is a <b>{data.role}</b> account. Open the dedicated <a href={PORTAL_META[data.role].href}>{PORTAL_META[data.role].label}</a>.</div>}
         {page !== names[0]
-          ? <><div className="topbar"><Back onClick={() => history.back()} /><h1>{page}</h1></div><p className="sub">{data.name} · {data.role} · demo data</p></>
-          : <><p className="sub">{data.name} · {data.role} · demo data</p><h1>{page}</h1></>}
+          ? <><div className="topbar"><Back onClick={() => history.back()} /><h1>{page}</h1></div><p className="sub">{data.name} · {data.role}</p></>
+          : <><p className="sub">{data.name} · {data.role}</p><h1>{page}</h1></>}
         {flash && <div className={"note" + (bad ? " bad" : "")} role="status">{flash}</div>}
         {data.role === "admin"
           ? <AdminPage confirmAction={label => confirmAction(label, Boolean(data.security?.password))} renderCase={c => <Case key={c.id} c={c} done={done} />} security={data.security} me={data.name} name={page} data={data.data} pages={data.pages} done={done} blocks={data.pages[page].filter(b => ADMIN_BLOCKS.includes(b.type)).map((b, i) => <Block key={i} b={b} done={done} />)} />

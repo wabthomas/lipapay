@@ -138,7 +138,7 @@ class App(Care, Disputes, Ratings, Kyc, Admin, Account, Business):
     check_pin_format = staticmethod(check_new_pin)
 
     def __init__(self, db_path=":memory:", demo=True, clock=time.time, seed=True, fetch_rate=download_rate,
-                 schema="lipapay", open_demo=True, staff_pin="4826"):
+                 schema="lipapay", open_demo=True, staff_pin="4826", admin_phone=None, admin_name="Operations Admin"):
         self.fetch_rate, self.lookups = fetch_rate, {}
         self.demo, self.clock, self.lock = demo, clock, threading.RLock()
         # open_demo: skip-sign-in shortcuts. Turn off for a server that is reachable from the internet.
@@ -186,6 +186,8 @@ class App(Care, Disputes, Ratings, Kyc, Admin, Account, Business):
         self.mailer = gmail_sender()
         if seed and demo and not self.one("SELECT 1 FROM users"):
             self._seed()
+        elif seed and not demo and admin_phone and not self.one("SELECT 1 FROM users WHERE role='admin'"):
+            self.add_user(normalize_phone(admin_phone), admin_name, self.staff_pin, role="admin")
         elif older and seed and demo:                  # give the demo customers their franc accounts
             for phone, francs in (("+243999228985", 500_000), ("+243810000001", 20_000)):
                 user = self.one("SELECT id FROM users WHERE phone=?", phone)
@@ -440,7 +442,7 @@ class App(Care, Disputes, Ratings, Kyc, Admin, Account, Business):
             raise ApiError("Verification expired. Start again.")
         data = json.loads(row["data"])
         if row["purpose"] == "signup":
-            uid = self.add_user(row["phone"], data["name"], pin, data["email"], credit=10_000)
+            uid = self.add_user(row["phone"], data["name"], pin, data["email"], credit=10_000 if self.demo else 0)
             self.tell(uid, "Welcome to LIPAPay", "Your account is ready. Verify your identity to unlock higher limits.")
         else:
             uid = self.one("SELECT id FROM users WHERE phone=?", row["phone"])["id"]
@@ -955,13 +957,16 @@ def make_handler(app):
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 8000))
     online = os.environ.get("DATABASE_URL", "")            # a PostgreSQL address, e.g. from Supabase
-    open_demo = os.environ.get("LIPA_OPEN", "0" if online else "1") == "1"
-    staff_pin = os.environ.get("LIPA_STAFF_PIN") or ("4826" if open_demo else f"{secrets.randbelow(10_000):04d}")
-    app = App(online or os.environ.get("LIPA_DB", str(ROOT / "lipapay.db")), demo=os.environ.get("LIPA_DEMO", "1") == "1",
-              open_demo=open_demo, staff_pin=staff_pin)
-    if not open_demo and not os.environ.get("LIPA_STAFF_PIN"):
-        print(f"Staff PIN (only used when the database is first filled): {staff_pin}")
-    print("Database:", "PostgreSQL" if online else "SQLite file", "· skip sign-in:", "on" if open_demo else "off")
+    demo = os.environ.get("LIPA_DEMO", "0") == "1"
+    open_demo = os.environ.get("LIPA_OPEN", "0") == "1"
+    staff_pin = os.environ.get("LIPA_STAFF_PIN") or f"{secrets.randbelow(10_000):04d}"
+    admin_phone = os.environ.get("LIPA_ADMIN_PHONE", "+243990000001")
+    admin_name = os.environ.get("LIPA_ADMIN_NAME", "Operations Admin")
+    app = App(online or os.environ.get("LIPA_DB", str(ROOT / "lipapay.db")), demo=demo,
+              open_demo=open_demo, staff_pin=staff_pin, admin_phone=admin_phone, admin_name=admin_name)
+    if not os.environ.get("LIPA_STAFF_PIN"):
+        print(f"Admin PIN (only used when the database is first initialized): {staff_pin}")
+    print("Database:", "PostgreSQL" if online else "SQLite file", "· mode:", "demo" if demo else "production")
     def keep_rate_fresh():
         while True:
             try:

@@ -1,7 +1,5 @@
 mobile/
 ui/
-demo.html
-intro-preview.html
 *.apk
 *.db
 *.db-*
@@ -9,7 +7,6 @@ intro-preview.html
 *.png
 test_server.py
 e2e.py
-build_demo.py
 make_mobile.py
 export_figma.py
 __pycache__/
