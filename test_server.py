@@ -228,7 +228,7 @@ class T(unittest.TestCase):
 
     def test_team_management(self):
         admin = self.call("demo", {"role": "admin"})["token"]
-        do = lambda action, status=200, token=None, **kw: self.call("admin/do", {"action": action, **kw}, token or admin, status)
+        do = lambda action, status=200, token=None, **kw: self.call("admin/do", {"action": action, "admin_pin": "4826", **kw}, token or admin, status)
         do("staff_add", name="Sara Support", phone="970000009", pin="1357", title="Support lead", perms=["Customers"])
         token = self.call("login", {"phone": "970000009", "pin": "1357"})["token"]
         sara = [s for s in self.call("portal", token=admin)["data"]["staff"] if s["name"] == "Sara Support"][0]
@@ -244,7 +244,7 @@ class T(unittest.TestCase):
 
     def test_customer_care_and_correction(self):
         admin = self.call("demo", {"role": "admin"})["token"]
-        do = lambda action, status=200, **kw: self.call("admin/do", {"action": action, **kw}, admin, status)
+        do = lambda action, status=200, **kw: self.call("admin/do", {"action": action, "admin_pin": "4826", **kw}, admin, status)
         frank = self.app.one("SELECT id FROM users WHERE phone=?", FRANK)["id"]
         self.call("reset/help", {"phone": "999228985"})
         self.assertEqual(len(self.call("portal", token=admin)["data"]["pin_requests"]), 1)
@@ -274,7 +274,7 @@ class T(unittest.TestCase):
 
     def test_agent_create_validate_and_permissions(self):
         admin = self.call("demo", {"role": "admin"})["token"]
-        do = lambda action, status=200, **kw: self.call("admin/do", {"action": action, **kw}, admin, status)
+        do = lambda action, status=200, **kw: self.call("admin/do", {"action": action, "admin_pin": "4826", **kw}, admin, status)
         do("agent_create", name="Limete Outlet", phone="970000009", pin="3579", address="5 Boulevard Lumumba", national_id="CD-99812",
            rules={"cash_out": False, "max": 5000})
         token = self.call("login", {"phone": "970000009", "pin": "3579"})["token"]
@@ -454,7 +454,7 @@ class AdminActionTest(unittest.TestCase):
         self.admin, self.user = token("admin"), token("customer")
 
     def do(self, action, token=None, expect=200, **b):
-        code, out = self.app.handle("POST", "/api/admin/do", {"action": action, **b}, token or self.admin)
+        code, out = self.app.handle("POST", "/api/admin/do", {"action": action, "admin_pin": "4826", **b}, token or self.admin)
         self.assertEqual(code, expect, out)
         return out
 
@@ -477,7 +477,7 @@ class AdminActionTest(unittest.TestCase):
     def test_owner_cannot_be_blocked(self):
         owner = next(s for s in self.data()["data"]["staff"] if s["perms"] is None and s["role"] == "admin")
         for state in ("frozen", "blocked"):
-            code, _ = self.app.handle("POST", "/api/admin/do", {"action": "account_status", "id": owner["id"], "status": state}, self.admin)
+            code, _ = self.app.handle("POST", "/api/admin/do", {"action": "account_status", "admin_pin": "4826", "id": owner["id"], "status": state}, self.admin)
             self.assertEqual(code, 400)
 
     def test_merchant_and_settlement(self):
@@ -597,8 +597,8 @@ class Loop(unittest.TestCase):
         self.pay("loop-00002", kind="merchant", provider="lipa", party="CITY01", amount=500)
         self.call("merchant", "portal/do", {"action": "settle_request"})
         self.call("merchant", "portal/do", {"action": "settle_request"}, 400)     # one at a time
-        self.call("admin", "admin/do", {"action": "ask_decide", "id": self.ask(), "approve": True, "note": "x-ref"}, 400)
-        self.call("admin", "admin/do", {"action": "settle", "code": "CITY01", "bank_ref": "BANK-1"})
+        self.call("admin", "admin/do", {"action": "ask_decide", "admin_pin": "4826", "id": self.ask(), "approve": True, "note": "x-ref"}, 400)
+        self.call("admin", "admin/do", {"action": "settle", "admin_pin": "4826", "code": "CITY01", "bank_ref": "BANK-1"})
         self.assertEqual(self.page("merchant", "Settlements", 2)["rows"][0][3:], ["approved", "BANK-1"])
         self.assertIn("Settlement paid", [r[1] for r in self.page("merchant", "Notifications")["rows"]])
 
@@ -615,12 +615,12 @@ class Loop(unittest.TestCase):
         self.call("agent", "portal/do", {"action": "float_request", "amount": 20000})
         float_ = lambda: self.call("admin", "portal")["data"]["agents"][0]["usd"]
         before = float_()
-        self.call("admin", "admin/do", {"action": "ask_decide", "id": self.ask(), "approve": True, "note": "CASH-9"})
+        self.call("admin", "admin/do", {"action": "ask_decide", "admin_pin": "4826", "id": self.ask(), "approve": True, "note": "CASH-9"})
         self.assertEqual(float_(), before + 20000)
         self.call("agent", "portal/do", {"action": "withdraw_commission"})
         self.assertEqual(float_(), before + 20050)
         self.call("agent", "portal/do", {"action": "float_request", "amount": 100})
-        self.call("admin", "admin/do", {"action": "ask_decide", "id": self.ask(), "approve": False, "note": "Deposit not received"})
+        self.call("admin", "admin/do", {"action": "ask_decide", "admin_pin": "4826", "id": self.ask(), "approve": False, "note": "Deposit not received"})
         self.assertEqual(self.page("agent", "Float & liquidity", 2)["rows"][0][3], "rejected")
         self.call("agent", "portal/do", {"action": "support", "message": "My printer is not working"})
         ticket = self.call("admin", "portal")["data"]["support"][0]
@@ -640,6 +640,118 @@ class Loop(unittest.TestCase):
         self.call("admin", "portal/do", {"action": "change_pin", "old": "4826", "password": "long-secret", "pin": "7193", "confirm": "7193"})
         self.assertEqual(login(password="long-secret")[0], 403)
         self.assertEqual(login(pin="7193", password="long-secret")[0], 200)
+
+
+class IntegrationsTest(unittest.TestCase):
+    def setUp(self):
+        self.app = App(":memory:")
+        self.owner = self.app.demo_session({"role": "admin"})["token"]
+
+    def post(self, body, token=None, **auth):
+        if token is None and "admin_pin" not in body and "admin_password" not in body and "admin_pin" not in auth and "admin_password" not in auth:
+            auth = {"admin_pin": "4826"}
+        return self.app.handle("POST", "/api/admin/do", {**body, **auth}, token or self.owner)
+
+    def data(self, token=None):
+        status, out = self.app.handle("GET", "/api/portal", {}, token or self.owner)
+        self.assertEqual(status, 200)
+        return out
+
+    def test_save_mask_preserve_and_clear(self):
+        # save WhatsApp with secret token
+        status, out = self.post({
+            "action": "integration_save",
+            "provider": "whatsapp",
+            "enabled": True,
+            "fields": {"phone_number_id": "1234567890", "business_account_id": "987654321", "webhook_url": "https://example.com/wa"},
+            "secrets": {"access_token": "EAA-super-secret-token-9942", "verify_token": "verify1234"},
+        })
+        self.assertEqual(status, 200)
+        wa = self.data()["data"]["integrations"]["whatsapp"]
+        self.assertTrue(wa["enabled"])
+        self.assertTrue(wa["configured"])
+        self.assertEqual(wa["fields"]["phone_number_id"], "1234567890")
+        self.assertEqual(wa["secrets"]["access_token"], {"configured": True, "preview": "••••9942"})
+        self.assertNotIn("super-secret-token", str(wa))
+        self.assertNotIn("super-secret-token", str(self.data()["data"]["audit"]))
+
+        # updating non-secret fields with blank secret preserves saved token
+        status, _ = self.post({
+            "action": "integration_save",
+            "provider": "whatsapp",
+            "enabled": False,
+            "fields": {"phone_number_id": "111222333"},
+            "secrets": {"access_token": ""},
+        })
+        self.assertEqual(status, 200)
+        wa = self.data()["data"]["integrations"]["whatsapp"]
+        self.assertFalse(wa["enabled"])
+        self.assertEqual(wa["fields"]["phone_number_id"], "111222333")
+        self.assertTrue(wa["secrets"]["access_token"]["configured"])
+        self.assertEqual(wa["secrets"]["access_token"]["preview"], "••••9942")
+
+        # save PawaPay and check Payment providers table reflects it
+        status, _ = self.post({
+            "action": "integration_save",
+            "provider": "pawapay",
+            "enabled": True,
+            "mode": "sandbox",
+            "fields": {"base_url": "https://api.sandbox.pawapay.io"},
+            "secrets": {"api_token": "pp-live-secret-5566"},
+        })
+        self.assertEqual(status, 200)
+        rows = self.data()["pages"]["Payment providers"][0]["rows"]
+        self.assertIn("Configured (sandbox, enabled)", dict(rows)["PawaPay"])
+
+        # save Google Cloud
+        status, _ = self.post({
+            "action": "integration_save",
+            "provider": "google_cloud",
+            "enabled": True,
+            "fields": {"project_id": "lipapay-drc", "region": "europe-west1"},
+            "secrets": {"api_key": "AIzaSySecretKey7788"},
+        })
+        self.assertEqual(status, 200)
+        gc = self.data()["data"]["integrations"]["google_cloud"]
+        self.assertEqual(gc["fields"]["project_id"], "lipapay-drc")
+        self.assertEqual(gc["secrets"]["api_key"]["preview"], "••••7788")
+
+        # clear WhatsApp
+        status, _ = self.post({"action": "integration_clear", "provider": "whatsapp"})
+        self.assertEqual(status, 200)
+        wa = self.data()["data"]["integrations"]["whatsapp"]
+        self.assertFalse(wa["configured"])
+        self.assertFalse(wa["enabled"])
+
+    def test_validation_and_owner_only(self):
+        self.assertEqual(self.post({"action": "integration_save", "provider": "unknown"})[0], 400)
+        self.assertEqual(self.post({"action": "integration_save", "provider": "pawapay", "mode": "bad"})[0], 400)
+        self.assertEqual(self.post({"action": "integration_save", "provider": "whatsapp", "fields": {"webhook_url": "ftp://bad"}})[0], 400)
+
+        # non-owner staff cannot view or edit integrations
+        self.post({"action": "staff_add", "name": "Support Staff", "phone": "990000099", "pin": "5182", "perms": ["Customers"]})
+        staff_token = self.app.handle("POST", "/api/login", {"phone": "990000099", "pin": "5182"}, None)[1]["token"]
+        self.assertEqual(self.data(staff_token)["data"]["integrations"], {})
+        self.assertEqual(self.post({"action": "integration_save", "provider": "whatsapp"}, staff_token)[0], 403)
+        self.assertEqual(self.post({"action": "integration_clear", "provider": "whatsapp"}, staff_token)[0], 403)
+
+    def test_stepup_password_required_for_crucial_actions(self):
+        # Without PIN or password, crucial action is rejected
+        code, _ = self.app.handle("POST", "/api/admin/do", {"action": "integration_save", "provider": "whatsapp"}, self.owner)
+        self.assertEqual(code, 403)
+        # Wrong PIN is rejected
+        code, _ = self.app.handle("POST", "/api/admin/do", {"action": "integration_save", "provider": "whatsapp", "admin_pin": "0000"}, self.owner)
+        self.assertEqual(code, 403)
+        # Once admin password is set, admin_pin alone is no longer enough
+        code, _ = self.app.handle("POST", "/api/portal/do", {"action": "set_password", "old": "4826", "new": "AdminPass#2026", "confirm": "AdminPass#2026"}, self.owner)
+        self.assertEqual(code, 200)
+        code, _ = self.app.handle("POST", "/api/admin/do", {"action": "integration_save", "provider": "whatsapp", "admin_pin": "4826"}, self.owner)
+        self.assertEqual(code, 403)
+        code, _ = self.app.handle("POST", "/api/admin/do", {"action": "integration_save", "provider": "whatsapp", "admin_password": "wrong"}, self.owner)
+        self.assertEqual(code, 403)
+        code, _ = self.app.handle("POST", "/api/admin/do", {"action": "integration_save", "provider": "whatsapp", "admin_password": "AdminPass#2026"}, self.owner)
+        self.assertEqual(code, 200)
+
 
 if __name__ == "__main__":
     unittest.main()

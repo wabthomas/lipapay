@@ -887,8 +887,19 @@ class App(Care, Disputes, Ratings, Kyc, Admin, Account, Business):
 # the React front end, built from ui/ into web/
 # the customer app and the administrator page are separate files; both use the same API and database
 STATIC = {"/": ("index.html", "text/html"), "/admin": ("admin.html", "text/html"), "/admin.html": ("admin.html", "text/html"),
+          "/merchant": ("admin.html", "text/html"), "/merchant.html": ("admin.html", "text/html"),
+          "/agent": ("admin.html", "text/html"), "/agent.html": ("admin.html", "text/html"),
           "/portal.html": ("admin.html", "text/html"), "/map.html": ("map.html", "text/html"), "/sw.js": ("sw.js", "text/javascript"),
           **{f"/assets/{n}.{e}": (f"assets/{n}.{e}", t) for n in ("app", "admin") for e, t in (("js", "text/javascript"), ("css", "text/css"))}}
+PORTAL_ROUTES = {
+    "/admin": ("admin", b"LIPAPay Administrator"),
+    "/admin.html": ("admin", b"LIPAPay Administrator"),
+    "/portal.html": ("admin", b"LIPAPay Administrator"),
+    "/merchant": ("merchant", b"LIPAPay Merchant Portal"),
+    "/merchant.html": ("merchant", b"LIPAPay Merchant Portal"),
+    "/agent": ("agent", b"LIPAPay Agent Portal"),
+    "/agent.html": ("agent", b"LIPAPay Agent Portal"),
+}
 
 
 def make_handler(app):
@@ -923,10 +934,15 @@ def make_handler(app):
         def do_GET(self):
             if self.path.startswith("/api/"):
                 return self.api("GET")
-            hit = STATIC.get(self.path.split("?")[0])
+            req_path = self.path.split("?")[0]
+            hit = STATIC.get(req_path)
             if not hit:
                 return self.reply(404, b"Not found", "text/plain")
             body = (ROOT / "web" / hit[0]).read_bytes()
+            if req_path in PORTAL_ROUTES:
+                kind, title = PORTAL_ROUTES[req_path]
+                body = body.replace(b"<title>LIPAPay Administrator</title>", b"<title>" + title + b"</title>", 1)
+                body = body.replace(b"<head>", f'<head>\n<script>window.__PORTAL__="{kind}"</script>'.encode(), 1)
             if hit[0] in ("index.html", "admin.html") and not app.open_demo:     # tells the page to ask for a sign-in
                 body = body.replace(b"<head>", b"<head>\n<script>window.__LOCKED__=1</script>", 1)
             self.reply(200, body, hit[1])

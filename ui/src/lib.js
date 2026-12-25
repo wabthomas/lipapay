@@ -24,7 +24,8 @@ export const customerToken = tokenStore("lipa");
 // after "Disconnect", the demo must not sign the customer back in by itself
 export const signedOut = () => { try { return Boolean(localStorage.getItem("lipa-out")) } catch { return false } };
 export const setSignedOut = out => { try { out ? localStorage.setItem("lipa-out", "1") : localStorage.removeItem("lipa-out") } catch {} };
-export const portalToken = tokenStore("lipa-portal");
+export const portalKind = () => window.__PORTAL__ || "";
+export const portalToken = tokenStore(window.__PORTAL__ ? "lipa-portal-" + window.__PORTAL__ : "lipa-portal");
 
 export async function api(path, body, store = customerToken) {
   const headers = {"Content-Type": "application/json"};

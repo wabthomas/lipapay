@@ -171,7 +171,12 @@ def admin(app):
         "Transfers & payouts": [table("Transfers", TXC, tx_rows([t for t in txs if t["kind"] == "transfer"]))],
         "Merchants": [table("Merchants", ["Code", "Name", "Unsettled"], [[c, n, owed_to(app, f"merchant:{c}")] for c, n in [("CITY01", "City Market"), ("COFFEE", "Coffee House"), ("TECHZN", "TechZone")]])],
         "Agents": [table("Agents", ["Outlet", "Phone", "Float"], [[a["name"], a["phone"], usd(app.balance(f"wallet:{a['id']}"))] for a in staff if a["role"] == "agent"])],
-        "Payment providers": [table("Providers", ["Provider", "State"], PROVIDER_ROWS)],
+        "Payment providers": [table("Providers", ["Provider", "State"], [
+            ["Airtel Money", "Simulated"],
+            ["Orange Money", "Simulated"],
+            ["Vodacom M-Pesa", "Simulated"],
+            ["PawaPay", (lambda p: f"Configured ({p.get('mode', 'sandbox')}{', enabled' if p.get('enabled') else ''})" if p.get("configured") else "Not connected")(app.integrations_public().get("pawapay", {}))],
+        ])],
         "Settlements": [table("Amounts awaiting settlement", ["Merchant", "Amount"], [[c, owed_to(app, f"merchant:{c}")] for c in ("CITY01", "COFFEE", "TECHZN")]),
                         note("Not built", "Bank settlement runs need a banking partner.")],
         "Fees & tariffs": [FEES],

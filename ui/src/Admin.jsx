@@ -5,8 +5,27 @@ import {acknowledge, adminAlerts, alertPrefs, askPush, push, pushState, setAlert
 import {Agent, Customer, NewAgent} from "./People.jsx";
 import Staff from "./Staff.jsx";
 import Audit from "./Audit.jsx";
+import Integrations from "./Integrations.jsx";
 import "./admin.css";
 
+const CRUCIAL = {
+  account_status: "Change account status (freeze/block/reactivate)",
+  kyc_revoke: "Revoke customer identity verification",
+  merchant_status: "Suspend or reactivate merchant",
+  settle: "Mark merchant settlement as paid",
+  agent_float: "Add float to agent account",
+  fees: "Change fee schedule",
+  services_all: "Pause or resume all payment services",
+  staff_add: "Add a new staff account",
+  staff_update: "Change staff permissions",
+  staff_pin: "Reset staff PIN",
+  staff_signout: "Sign out staff member",
+  ask_decide: "Approve or decline float/payout request",
+  correct_tx: "Return or correct a payment",
+  remove_password: "Remove customer password",
+  integration_save: "Save external API credentials",
+  integration_clear: "Clear external API credentials",
+};
 const act = (action, body = {}) => api("admin/do", {action, ...body}, portalToken);
 export const money = (v, c) => c === "CDF" ? `${v.toLocaleString("en-US")} CDF` : usd(v);
 const both = (d, f) => usd(d) + (f ? ` + ${f.toLocaleString("en-US")} CDF` : "");
@@ -142,7 +161,9 @@ function SystemSettings({data, extra, run}) {
     Object.assign(document.createElement("a"), {href: url, download: "lipapay-records.json"}).click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
-  return <div className="settingsgrid">
+  return <>
+    {sec.owner && <Integrations integrations={data.integrations} run={run} />}
+    <div className="settingsgrid">
     <Card title="Alarm and notifications">
       <p className="sub">A blocked transaction always opens a flashing warning on every admin screen.</p>
       {toggle("sound", "Alarm sound", "Repeats until you review or silence it")}
@@ -180,7 +201,8 @@ function SystemSettings({data, extra, run}) {
       <div className="managelinks">{["Payment services", "Fees & tariffs", "Exchange rates", "Payment providers", "Staff & permissions", "Offers & campaigns", "System messages", "Audit logs"].filter(has)
         .map(name => <a key={name} className="task" href={href(name)}><span>{name}</span><b>›</b></a>)}</div>
     </Card>
-  </div>;
+  </div>
+  </>;
 }
 
 function Customers({data, run, extra}) {
@@ -311,15 +333,36 @@ function Reports({data}) {
   </>;
 }
 
-export default function AdminPage({name, data, pages, done, blocks, security, me, renderCase}) {
+export default function AdminPage({name, data, pages, done, blocks, security, me, renderCase, confirmAction}) {
   const Page = PAGES[name];
+  const secureAct = async (action, body) => {
+    let extra = {};
+    if (CRUCIAL[action] && confirmAction) {
+      const auth = await confirmAction(CRUCIAL[action]);
+      if (!auth) return {cancelled: true};
+      extra = auth;
+    }
+    return {out: await act(action, {...body, ...extra})};
+  };
   const attempt = async (work, message) => { try { await work(); done(message); return true } catch (e) { done(e.message, true); return false } };
-  const run = (action, body, message) => attempt(() => act(action, body), message);
+  const run = async (action, body, message) => {
+    try {
+      const res = await secureAct(action, body);
+      if (res.cancelled) return false;
+      done(message);
+      return true;
+    } catch (e) { done(e.message, true); return false }
+  };
   run.mine = async (action, body) => {
     try { const r = await api("portal/do", {action, ...body}, portalToken); done(r.message); return true } catch (e) { done(e.message, true); return false }
   };
   run.ask = async (action, body) => {                       // for actions that answer with something to show
-    try { const out = await act(action, body); done(out.message || "Saved."); return out } catch (e) { done(e.message, true); return null }
+    try {
+      const res = await secureAct(action, body);
+      if (res.cancelled) return null;
+      done(res.out.message || "Saved.");
+      return res.out;
+    } catch (e) { done(e.message, true); return null }
   };
   run.fail = message => { done(message, true); return false };
   run.service = (id, active, label) => attempt(() => api("admin/service", {id, active}, portalToken), `${label}: ${active ? "resumed" : "paused"}.`);

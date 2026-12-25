@@ -1,5 +1,6 @@
 """Administrator actions and the records behind the admin screens. Mixed into the app in server.py.
 An account with no `perms` is the owner; other staff may only use the sections they were given."""
+import hmac
 import json
 import secrets
 from kyc import DOCS
@@ -19,7 +20,7 @@ NEEDS = {"customers": ["Customers", "Wallet management", "System messages", "KYC
          "txs": ["Customers", "Transactions", "Transfers & payouts", "Reports & analytics", "Fraud & disputes", "Payment providers"],
          "agents": ["Agents"], "staff": [], "ratings": ["Ratings"], "support": ["Support messages"], "settlements": ["Settlements"],
          "offers": ["Offers & campaigns"], "messages": ["System messages"], "audit": ["Audit logs"], "fees": ["Fees & tariffs"],
-         "asks": ["Agents", "Settlements"], "pin_requests": ["Customers"]}
+         "asks": ["Agents", "Settlements"], "pin_requests": ["Customers"], "integrations": []}
 ACTIONS = {"account_status": ("Customers", "Agents", "Wallet management"), "unlock": ("Customers",), "message": ("Customers", "System messages"),
            "support_reply": ("Support messages",), "support_status": ("Support messages",), "kyc_revoke": ("KYC verification",),
            "merchant_status": ("Merchants",), "settle": ("Settlements",), "agent_float": ("Agents",), "fees": ("Fees & tariffs",),
@@ -28,7 +29,41 @@ ACTIONS = {"account_status": ("Customers", "Agents", "Wallet management"), "unlo
            "ask_decide": ("Agents", "Settlements"),
            "send_reset": ("Customers",), "close_request": ("Customers",), "remove_password": ("Customers",), "signout_customer": ("Customers",),
            "customer_update": ("Customers",), "customer_photos": ("Customers", "KYC verification"), "send_statement": ("Customers", "Transactions"),
-           "correct_tx": (), "agent_create": ("Agents",), "agent_approve": ("Agents",), "agent_rules": ("Agents",)}
+           "correct_tx": (), "agent_create": ("Agents",), "agent_approve": ("Agents",), "agent_rules": ("Agents",),
+           "integration_save": (), "integration_clear": ()}
+CRUCIAL_ACTIONS = frozenset({
+    "account_status", "kyc_revoke", "merchant_status", "settle", "agent_float",
+    "fees", "services_all", "staff_add", "staff_update", "staff_pin", "staff_signout",
+    "ask_decide", "correct_tx", "remove_password", "integration_save", "integration_clear",
+})
+
+INTEGRATIONS = {
+    "whatsapp": {
+        "name": "WhatsApp",
+        "fields": ("phone_number_id", "business_account_id", "webhook_url"),
+        "secrets": ("access_token", "verify_token", "app_secret"),
+        "modes": (),
+    },
+    "pawapay": {
+        "name": "PawaPay",
+        "fields": ("base_url", "webhook_url"),
+        "secrets": ("api_token", "webhook_secret"),
+        "modes": ("sandbox", "live"),
+    },
+    "google_cloud": {
+        "name": "Google Cloud",
+        "fields": ("project_id", "region", "service_account_email"),
+        "secrets": ("api_key", "service_account_key"),
+        "modes": (),
+    },
+}
+
+
+def _mask(value):
+    s = str(value or "")
+    if not s:
+        return ""
+    return "••••" + s[-4:] if len(s) >= 8 else "••••"
 
 
 class Admin:
@@ -50,6 +85,38 @@ class Admin:
     def fees(self):
         row = self.one("SELECT value FROM settings WHERE key='fees'")
         return json.loads(row["value"]) if row else dict(DEFAULT_FEES)
+
+    def _raw_integrations(self):
+        row = self.one("SELECT value FROM settings WHERE key='integrations'")
+        try:
+            data = json.loads(row["value"]) if row else {}
+            return data if isinstance(data, dict) else {}
+        except ValueError:
+            return {}
+
+    def integrations_public(self):
+        """Return API integration config with secret values masked so keys never leave the server."""
+        raw = self._raw_integrations()
+        out = {}
+        for key, spec in INTEGRATIONS.items():
+            saved = raw.get(key) if isinstance(raw.get(key), dict) else {}
+            secrets_info = {
+                s: {"configured": bool(saved.get(s)), "preview": _mask(saved.get(s))}
+                for s in spec["secrets"]
+            }
+            fields = {f: str(saved.get(f) or "") for f in spec["fields"]}
+            configured = any(info["configured"] for info in secrets_info.values()) or any(fields.values())
+            entry = {
+                "enabled": bool(saved.get("enabled")),
+                "configured": configured,
+                "updated": saved.get("updated"),
+                "fields": fields,
+                "secrets": secrets_info,
+            }
+            if spec["modes"]:
+                entry["mode"] = saved.get("mode") if saved.get("mode") in spec["modes"] else spec["modes"][0]
+            out[key] = entry
+        return out
 
     def offers(self, only_active=True):
         rows = self.run("SELECT * FROM offers" + (" WHERE active=1" if only_active else "") + " ORDER BY id").fetchall()
@@ -117,19 +184,36 @@ class Admin:
             "messages": q("SELECT m.id, m.created at, m.title, m.body, u.name AS to_name FROM messages m LEFT JOIN users u ON u.id=m.user_id ORDER BY m.id DESC LIMIT 100"),
             "audit": q("SELECT a.id, a.at, u.name, u.phone, u.role, u.title, u.status, a.action FROM audit a JOIN users u ON u.id=a.user_id ORDER BY a.id DESC LIMIT 1000"),
             "fees": self.fees(),
+            "integrations": self.integrations_public(),
             "asks": q("SELECT a.id, a.kind, a.amount, a.note, a.created at, u.name, u.id user_id, u.org code FROM asks a "
                       "JOIN users u ON u.id=a.user_id WHERE a.status='pending' ORDER BY a.id"),
         }
         perms = self.perms_of(user)
         if perms is not None:
-            data = {k: v if set(NEEDS[k]) & set(perms) else ({} if k == "fees" else []) for k, v in data.items()}
+            data = {k: v if set(NEEDS[k]) & set(perms) else ({} if k in ("fees", "integrations") else []) for k, v in data.items()}
         return {**data, "perms": perms, "sections": SECTIONS}
+
+    def require_stepup(self, admin, b):
+        """Require the admin password (or admin PIN if no password is set yet) before crucial actions."""
+        if admin["password"]:
+            pw = str(b.get("admin_password") or "")
+            if not pw:
+                raise self.error("Enter your admin password to confirm this crucial action.", 403)
+            if not hmac.compare_digest(admin["password"], self.hash_secret(pw, admin["password_salt"])):
+                raise self.error("Wrong admin password.", 403)
+        else:
+            pin = str(b.get("admin_pin") or "")
+            if not pin:
+                raise self.error("Enter your admin PIN to confirm this crucial action.", 403)
+            self.verify_pin(admin, pin)
 
     def admin_do(self, admin, b):
         action = b.get("action")
         if action not in ACTIONS:
             raise self.error("Unknown action.")
         self.require_admin(admin, *ACTIONS[action])
+        if action in CRUCIAL_ACTIONS:
+            self.require_stepup(admin, b)
         return getattr(self, "do_" + action)(admin, b) or {}
 
     def _text(self, b, key, low, high, label):
@@ -319,3 +403,52 @@ class Admin:
         user = self._member(b)
         self.run("DELETE FROM sessions WHERE user_id=?", user["id"])
         self.log(admin, f"Signed out {user['name']}")
+
+    def do_integration_save(self, admin, b):
+        provider = str(b.get("provider") or "").strip().lower()
+        if provider not in INTEGRATIONS:
+            raise self.error("Unknown integration.")
+        spec = INTEGRATIONS[provider]
+        raw = self._raw_integrations()
+        saved = dict(raw.get(provider)) if isinstance(raw.get(provider), dict) else {}
+        saved["enabled"] = bool(b.get("enabled", saved.get("enabled", False)))
+        if spec["modes"]:
+            mode = str(b.get("mode") or saved.get("mode") or spec["modes"][0]).strip().lower()
+            if mode not in spec["modes"]:
+                raise self.error("Choose a valid mode.")
+            saved["mode"] = mode
+        fields = b.get("fields") if isinstance(b.get("fields"), dict) else {}
+        for f in spec["fields"]:
+            if f in fields:
+                val = str(fields.get(f) or "").strip()
+                if len(val) > 300:
+                    raise self.error(f"{spec['name']}: value is too long.")
+                if f == "webhook_url" and val and not (val.startswith("https://") or val.startswith("http://")):
+                    raise self.error("Webhook URL must start with https:// or http://.")
+                if f == "base_url" and val and not (val.startswith("https://") or val.startswith("http://")):
+                    raise self.error("Base URL must start with https:// or http://.")
+                saved[f] = val
+        secrets_in = b.get("secrets") if isinstance(b.get("secrets"), dict) else {}
+        for s in spec["secrets"]:
+            if s in secrets_in:
+                val = str(secrets_in.get(s) or "").strip()
+                if val:
+                    if len(val) > 4000:
+                        raise self.error(f"{spec['name']}: key is too long.")
+                    saved[s] = val
+        saved["updated"] = self.clock()
+        raw[provider] = saved
+        self.run("INSERT OR REPLACE INTO settings VALUES('integrations',?)", json.dumps(raw))
+        self.log(admin, f"Updated {spec['name']} API settings")
+        return {"message": f"{spec['name']} API settings saved.", "integrations": self.integrations_public()}
+
+    def do_integration_clear(self, admin, b):
+        provider = str(b.get("provider") or "").strip().lower()
+        if provider not in INTEGRATIONS:
+            raise self.error("Unknown integration.")
+        spec = INTEGRATIONS[provider]
+        raw = self._raw_integrations()
+        raw.pop(provider, None)
+        self.run("INSERT OR REPLACE INTO settings VALUES('integrations',?)", json.dumps(raw))
+        self.log(admin, f"Cleared {spec['name']} API settings")
+        return {"message": f"{spec['name']} API settings cleared.", "integrations": self.integrations_public()}

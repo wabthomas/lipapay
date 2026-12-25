@@ -57,4 +57,27 @@ const ADMIN = {
   staff_update(b) { const u = member(b.id); if (!b.perms?.length) fail("Choose at least one section."); Object.assign(u, {perms: b.perms, title: String(b.title || "").trim().slice(0, 40)}); audit("Changed the access of " + u.name) },
   staff_pin(b) { const u = member(b.id); newPin(b.pin); u.devices = 0; audit("Set a new PIN for " + u.name) },
   staff_signout(b) { const u = member(b.id); u.devices = 0; audit("Signed out " + u.name) },
+  integration_save(b) {
+    const names = {whatsapp: "WhatsApp", pawapay: "PawaPay", google_cloud: "Google Cloud"};
+    const key = b.provider; if (!names[key]) fail("Unknown integration.");
+    D.integrations = D.integrations || {};
+    const prev = D.integrations[key] || {fields: {}, secrets: {}};
+    const secrets = {...prev.secrets};
+    for (const [k, v] of Object.entries(b.secrets || {})) {
+      const s = String(v || "").trim();
+      if (s) secrets[k] = {configured: true, preview: s.length >= 8 ? "••••" + s.slice(-4) : "••••"};
+    }
+    const fields = {...prev.fields, ...(b.fields || {})};
+    const configured = Object.values(secrets).some(x => x?.configured) || Object.values(fields).some(Boolean);
+    D.integrations[key] = {enabled: Boolean(b.enabled), configured, updated: now(), fields, secrets, ...(key === "pawapay" ? {mode: b.mode || "sandbox"} : {})};
+    audit(`Updated ${names[key]} API settings`);
+    return {message: `${names[key]} API settings saved.`, integrations: D.integrations};
+  },
+  integration_clear(b) {
+    const names = {whatsapp: "WhatsApp", pawapay: "PawaPay", google_cloud: "Google Cloud"};
+    const key = b.provider; if (!names[key]) fail("Unknown integration.");
+    if (D.integrations) delete D.integrations[key];
+    audit(`Cleared ${names[key]} API settings`);
+    return {message: `${names[key]} API settings cleared.`, integrations: D.integrations || {}};
+  },
 };
