@@ -3,7 +3,26 @@
   "functions": {
     "app.py": {
       "includeFiles": "web/**",
-      "excludeFiles": "{mobile/**,ui/**,*.svg,*.png,*.apk,test_*.py,e2e.py,make_mobile.py,export_figma.py}"
+      "excludeFiles": "{public/**,mobile/**,ui/**,*.svg,*.png,*.apk,test_*.py,e2e.py,make_mobile.py,export_figma.py}"
     }
-  }
+  },
+  "headers": [
+    {
+      "source": "/LIPAPay.apk",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/vnd.android.package-archive"
+        },
+        {
+          "key": "Content-Disposition",
+          "value": "attachment; filename=\"LIPAPay.apk\""
+        },
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=300"
+        }
+      ]
+    }
+  ]
 }

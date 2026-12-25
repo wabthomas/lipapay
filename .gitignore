@@ -4,6 +4,7 @@ __pycache__/
 *.db-*
 *.zip
 *.apk
+!public/LIPAPay.apk
 *.keystore
 *.jks
 .env

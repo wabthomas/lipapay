@@ -2,7 +2,7 @@ import {CountryPicker} from "./CountryPicker.jsx";
 import {Sheet} from "./wallet.jsx";
 import {Faq, TermsText} from "./legal.jsx";
 import {useEffect, useState} from "react";
-import {Check, Eye, EyeOff, ShieldCheck} from "lucide-react";
+import {Check, Download, Eye, EyeOff, ShieldCheck} from "lucide-react";
 import {api, customerToken, go} from "./lib.js";
 import {t, lang, setLang} from "./i18n.js";
 import {Boxes, Field, Form, Hero, Logo, NetworkIcon} from "./ui.jsx";
@@ -63,6 +63,7 @@ export function Login({flash, refresh}) {
           <div className="right"><button type="button" className="link" onClick={() => go("reset")}>Forgot PIN?</button></div>
         </Form>
         <div className="center"><button className="link" onClick={() => go("signup")}>New here? Create an account</button></div>
+        {!window.Capacitor?.isNativePlatform?.() && <div className="center"><a className="link" href="/LIPAPay.apk" download="LIPAPay.apk" style={{display: "inline-flex", alignItems: "center", gap: 6, textDecoration: "none"}}><Download size={15} />Download Android app (APK)</a></div>}
         <p className="legal">By continuing, you agree to our <button type="button" className="link" data-open="terms" onClick={() => setDoc("terms")}>Terms &amp; Privacy Policy</button>. <button type="button" className="link" data-open="help" onClick={() => setDoc("help")}>Need help?</button></p>
         <Docs doc={doc} close={() => setDoc("")} />
       </div>

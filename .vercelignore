@@ -1,6 +1,7 @@
 mobile/
 ui/
 *.apk
+!public/LIPAPay.apk
 *.db
 *.db-*
 *.svg
