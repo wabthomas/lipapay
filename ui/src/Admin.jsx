@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState} from "react";
+import {useState} from "react";
 import {ArrowLeftRight, ArrowRight, BellRing, Blocks, Building2, ChevronRight, CircleCheck, Clock, Coins, DollarSign, Download, IdCard, KeyRound, LayoutGrid, LockKeyhole, Megaphone, MessageSquare, Percent, ScrollText, Search, Server, ShieldAlert, Target, ToggleRight, TrendingDown, TrendingUp, UserCog, UserRound, Users} from "lucide-react";
 import {api, cents, offline, portalToken, usd} from "./lib.js";
 import {acknowledge, adminAlerts, alertPrefs, askPush, push, pushState, setAlertPref} from "./alerts.js";
@@ -161,35 +161,28 @@ function SystemSettings({data, extra, run}) {
     Object.assign(document.createElement("a"), {href: url, download: "lipapay-records.json"}).click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
-  const layoutRef = useRef(null);
+  // one menu item = one page, ordered by priority: account, operational alarm, own credentials, platform-wide controls, owner integrations, shortcuts last
   const jump = [
-    ...(sec.owner ? [["system-api", "API integrations", Blocks]] : []),
+    ["system-account", "My account", UserRound],
     ["system-alarm", "Alarm and notifications", BellRing],
     ["system-pin", "Change PIN", KeyRound],
     ["system-password", sec.password ? "Change password" : "Set a password", LockKeyhole],
-    ["system-account", "My account", UserRound],
     ["system-platform", "Platform", Server],
+    ...(sec.owner ? [["system-api", "API integrations", Blocks]] : []),
     ["system-manage", "Manage", LayoutGrid],
   ];
-  const [active, setActive] = useState(jump[0][0]);
-  useEffect(() => {
-    const root = layoutRef.current;
-    if (!root) return;
-    const obs = new IntersectionObserver(entries => entries.forEach(e => { if (e.isIntersecting) setActive(e.target.id) }), {rootMargin: "-20% 0px -65% 0px"});
-    root.querySelectorAll("[data-setsec]").forEach(s => obs.observe(s));
-    return () => obs.disconnect();
-  }, [sec.owner]);
-  const go = id => { setActive(id); document.getElementById(id)?.scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start"}) };
-  return <div className="setlayout" ref={layoutRef}>
+  const [section, setSection] = useState(() => { try { const v = localStorage.getItem("lipa-settings-section"); return jump.some(([id]) => id === v) ? v : jump[0][0] } catch { return jump[0][0] } });
+  const go = id => { setSection(id); try { localStorage.setItem("lipa-settings-section", id) } catch {} };
+  return <div className="setlayout">
     <nav className="card setnav" aria-label="System settings sections" data-setnav="">
       <p className="setnavTitle">Settings</p>
-      {jump.map(([id, label, Icon]) => <a key={id} href="#" data-setjump={id} aria-current={active === id ? "true" : undefined}
+      {jump.map(([id, label, Icon]) => <a key={id} href="#" data-setjump={id} aria-current={section === id ? "true" : undefined}
         onClick={e => { e.preventDefault(); go(id) }}><Icon size={16} />{label}</a>)}
     </nav>
     <div className="setmain">
-    {sec.owner && <section className="setsec" id="system-api" data-setsec=""><Integrations integrations={data.integrations} run={run} /></section>}
-    <div className="settingsgrid">
-    <section className="setsec" id="system-alarm" data-setsec=""><Card title="Alarm and notifications">
+    {sec.owner && section === "system-api" && <section className="setsec" id="system-api" data-setpage=""><Integrations integrations={data.integrations} run={run} /></section>}
+    <div className="setpage">
+    {section === "system-alarm" && <section className="setsec" id="system-alarm" data-setpage=""><Card title="Alarm and notifications">
       <p className="sub">A blocked transaction always opens a flashing warning on every admin screen.</p>
       {toggle("sound", "Alarm sound", "Repeats until you review or silence it")}
       {toggle("vibrate", "Vibration", "On phones that support it")}
@@ -199,33 +192,33 @@ function SystemSettings({data, extra, run}) {
         <button type="button" className="mini" data-do="test-alarm" onClick={() => { dispatchEvent(new Event("lipa-test-alarm")); push("⚠ Test alarm", "Notifications are working.", "test") }}>Test the alarm</button>
       </div>
       <p className="sub">Notifications arrive while the portal is open, including in a background tab. They cannot arrive once the browser is closed.</p>
-    </Card></section>
-    <section className="setsec" id="system-pin" data-setsec=""><Card title="Change PIN">
+    </Card></section>}
+    {section === "system-pin" && <section className="setsec" id="system-pin" data-setpage=""><Card title="Change PIN">
       <Fields name="pin" label="Change PIN" fields={[["old", "Current PIN", "password"], ...secret, ["pin", "New 4-digit PIN", "password"], ["confirm", "New PIN again", "password"]]}
         onSubmit={v => mine("change_pin", v)} />
-    </Card></section>
-    <section className="setsec" id="system-password" data-setsec=""><Card title={sec.password ? "Change password" : "Set a password"}>
+    </Card></section>}
+    {section === "system-password" && <section className="setsec" id="system-password" data-setpage=""><Card title={sec.password ? "Change password" : "Set a password"}>
       <p className="sub">{sec.password ? "Sign-in asks for your PIN and this password." : "Adds a second secret: sign-in will ask for your PIN and this password. Keep it safe, there is no recovery yet."}</p>
       <Fields key={String(sec.password)} name="password" label="Save password" fields={[["old", "Current PIN", "password"], ...secret, ["new", "New password (8 or more)", "password"], ["confirm", "New password again", "password"]]}
         onSubmit={v => mine("set_password", v)} />
       {sec.password && <Fields name="nopassword" label="Remove password" fields={[["old", "Current PIN", "password"], ...secret]} onSubmit={v => mine("remove_password", v)} />}
-    </Card></section>
-    <section className="setsec" id="system-account" data-setsec=""><Card title="My account">
+    </Card></section>}
+    {section === "system-account" && <section className="setsec" id="system-account" data-setpage=""><Card title="My account">
       <Info rows={[["Name", extra.me], ["Sign-in number", sec.phone], ["Access", sec.owner ? "Owner, everything" : "Staff"], ["Signed-in devices", sec.sessions]]} />
       <div className="acts"><Act data-do="signout-others" confirm run={() => mine("signout_others", {})}>Sign out other devices</Act></div>
-    </Card></section>
-    <section className="setsec" id="system-platform" data-setsec=""><Card title="Platform">
+    </Card></section>}
+    {section === "system-platform" && <section className="setsec" id="system-platform" data-setpage=""><Card title="Platform">
       <Info rows={[["Mode", "Production"], ["Data", "Saved by the server"], ["Services switched off", extra.off.length]]} />
       <div className="acts">
         {has("Payment services") && <><Act data-do="pause-all" danger run={() => run("services_all", {active: false}, "All services paused.")}>Pause all payments</Act>
           <Act data-do="resume-all" run={() => run("services_all", {active: true}, "All services resumed.")}>Resume all</Act></>}
         <button type="button" className="mini" data-do="backup" onClick={backup}><Download size={14} />Download records</button>
       </div>
-    </Card></section>
-    <section className="setsec" id="system-manage" data-setsec=""><Card title="Manage">
+    </Card></section>}
+    {section === "system-manage" && <section className="setsec" id="system-manage" data-setpage=""><Card title="Manage">
       <div className="managelinks">{["Payment services", "Fees & tariffs", "Exchange rates", "Payment providers", "Staff & permissions", "Offers & campaigns", "System messages", "Audit logs"].filter(has)
         .map(name => <a key={name} className="task" href={href(name)}><span>{name}</span><b>›</b></a>)}</div>
-    </Card></section>
+    </Card></section>}
   </div>
     </div>
   </div>;

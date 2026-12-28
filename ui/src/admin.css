@@ -466,3 +466,7 @@ html[data-theme=dark] .shell .svcRail a b.full{background:#173524}
   .shell .svcGrid.list .svcFoot{margin-top:auto;padding-top:13px;border-top:1px solid #f0f0f3}
   .shell .svcGrid.list .svcPill{display:inline-flex}
 }
+
+/* system settings sub-pages: one section per page, readable measure on desktop */
+.shell .setpage{max-width:800px}
+.shell .setpage>.setsec>.card{margin:0}

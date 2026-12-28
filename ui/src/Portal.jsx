@@ -535,8 +535,8 @@ export default function Portal({hash}) {
   const editProfile = () => {
     const target = ["Outlet profile", "Settings", "System settings"].find(n => names.includes(n));
     if (!target) return;
+    if (target === "System settings") { try { localStorage.setItem("lipa-settings-section", "system-account") } catch {} }
     location.hash = link(target);
-    if (target === "System settings") setTimeout(() => document.getElementById("system-account")?.scrollIntoView({behavior: "smooth", block: "start"}), 450);
   };
   const canReview = data.role === "admin" && (data.security?.owner || data.data.perms?.includes("Transactions") || data.data.perms?.includes("Reports & analytics"));
   const wrongPortal = portal && data.role !== portal && !offline();
