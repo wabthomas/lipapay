@@ -408,11 +408,19 @@ html[data-theme=dark] .shell .svcGroupCount.full{background:#173524}
 .shell .profrows dt{opacity:.6}
 .shell .profrows dd{margin:0;font-weight:600;text-align:right;overflow-wrap:anywhere}
 html[data-theme=dark] .shell .profbtn{background:#1f1f24;border-color:#33333a;color:#ececf0}
+.livestrip:has(.deskback){z-index:900}
+.livestrip .profmenu{padding-left:10px;border-left:1px solid #8883}
+.livestrip .profbtn{padding:3px 9px 3px 3px;gap:7px;box-shadow:none;background:transparent;border-color:#8883}
+.livestrip .profAvatar{width:26px;height:26px;font-size:11px}
+.livestrip .profWho b{font-size:12px;max-width:130px}
+.livestrip .profWho small{font-size:10px}
+.livestrip .profdrop{left:auto;right:0}
 @media(max-width:700px){
   .shell .navgroup,.shell .navsub{display:contents}
   .shell .navgrouphead{display:none}
   .shell .profWho{display:none}
   .shell .profbtn{padding:5px}
+  .livestrip .profbtn{padding:2px}
   .shell .profChev{display:none}
 }
 @media(prefers-reduced-motion:reduce){.shell .navgrouphead .navchev,.shell .profChev{transition:none}.shell .profdrop{animation:none}}

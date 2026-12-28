@@ -485,6 +485,7 @@ export default function Portal({hash}) {
   };
   const canReview = data.role === "admin" && (data.security?.owner || data.data.perms?.includes("Transactions") || data.data.perms?.includes("Reports & analytics"));
   const wrongPortal = portal && data.role !== portal && !offline();
+  const profileMenu = <ProfileMenu name={data.name} role={data.role} security={data.security} onSignOut={signOut} onEdit={editProfile} />;
   return (
     <div className="shell">
       {data.role === "admin" && <Alarm alerts={alerts} onReview={setDesk} />}
@@ -520,14 +521,22 @@ export default function Portal({hash}) {
         <a href="#" id="out" aria-label="Sign out" data-tip="Sign out" onClick={signOut}><LogOut size={17} /><span className="navlabel">Sign out</span></a>
       </aside>
       <section key={data.role + page}>
-        {canReview && <LiveReview data={data.data} updatedAt={updatedAt} href={link} />}
+        {canReview && <LiveReview data={data.data} updatedAt={updatedAt} href={link} profile={profileMenu} />}
         {wrongPortal && <div className="note">This is a <b>{data.role}</b> account. Open the dedicated <a href={PORTAL_META[data.role].href}>{PORTAL_META[data.role].label}</a>.</div>}
-        <div className="topbar profbar">
-          <ProfileMenu name={data.name} role={data.role} security={data.security} onSignOut={signOut} onEdit={editProfile} />
-          {page !== names[0] && <Back onClick={() => history.back()} />}
-          <h1>{page}</h1>
-        </div>
-        <p className="sub">{data.name} · {data.role}</p>
+        {!canReview ? (
+          <>
+            <div className="topbar profbar">
+              {profileMenu}
+              {page !== names[0] && <Back onClick={() => history.back()} />}
+              <h1>{page}</h1>
+            </div>
+            <p className="sub">{data.name} · {data.role}</p>
+          </>
+        ) : page !== names[0] ? (
+          <><div className="topbar"><Back onClick={() => history.back()} /><h1>{page}</h1></div><p className="sub">{data.name} · {data.role}</p></>
+        ) : (
+          <><p className="sub">{data.name} · {data.role}</p><h1>{page}</h1></>
+        )}
         {flash && <div className={"note" + (bad ? " bad" : "")} role="status">{flash}</div>}
         {data.role === "admin"
           ? <AdminPage confirmAction={label => confirmAction(label, Boolean(data.security?.password))} renderCase={c => <Case key={c.id} c={c} done={done} />} security={data.security} me={data.name} name={page} data={data.data} pages={data.pages} done={done} blocks={data.pages[page].filter(b => ADMIN_BLOCKS.includes(b.type)).map((b, i) => <Block key={i} b={b} done={done} />)} />

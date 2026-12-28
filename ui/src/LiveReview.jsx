@@ -13,7 +13,7 @@ const txShortTime = ts => new Date(ts * 1000).toLocaleTimeString("en-GB", {hour:
 const words = s => String(s || "").replace(/_/g, " ");
 const TONE = {succeeded: "ok", pending: "wait", failed: "bad", refunded: "bad", blocked: "bad"};
 
-export default function LiveReview({data, updatedAt, href}) {
+export default function LiveReview({data, updatedAt, href, profile}) {
   const [open, setOpen] = useState(true);
   const [fresh, setFresh] = useState(() => new Set());
   const seen = useRef(null);
@@ -76,6 +76,7 @@ export default function LiveReview({data, updatedAt, href}) {
         <div className="livestripRight">
           <a href={href("Transactions")}>Transactions <ChevronRight size={12} /></a>
           <a href={href("Reports & analytics")}>Benefits <ChevronRight size={12} /></a>
+          {profile}
           <button type="button" className="liveclose" onClick={() => setOpen(v => !v)}
             title={open ? "Collapse live feed" : "Expand live feed"}
             aria-label={open ? "Collapse live feed" : "Expand live feed"}>
