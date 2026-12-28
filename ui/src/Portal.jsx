@@ -46,10 +46,8 @@ function ProfileMenu({name, role, security, onSignOut, onEdit}) {
     ...(security ? [["Access", security.owner ? "Owner, everything" : "Staff"], ["Password", security.password ? "Set" : "Not set"], ["Signed-in devices", security.sessions]] : [])];
   return <div className="profmenu" ref={ref}>
     <button type="button" ref={btnRef} className="profbtn" data-profile-toggle="" aria-haspopup="menu" aria-expanded={open}
-      aria-label={`Profile: ${name}, ${roleLabel}`} onClick={() => setOpen(v => !v)}>
+      aria-label={`Profile: ${name}, ${roleLabel}`} title={`${name} · ${roleLabel}`} onClick={() => setOpen(v => !v)}>
       <span className="profAvatar" aria-hidden="true">{profInitials(name)}</span>
-      <span className="profWho"><b>{name}</b><small>{roleLabel}</small></span>
-      <ChevronDown size={15} className="profChev" />
     </button>
     {open && <div className="profdrop card" role="menu" aria-label="Profile" data-profile-menu="">
       <div className="profdropHead"><span className="profAvatar lg" aria-hidden="true">{profInitials(name)}</span>

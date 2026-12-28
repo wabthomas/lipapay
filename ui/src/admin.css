@@ -383,7 +383,7 @@ html[data-theme=dark] .shell .svcGroupCount.full{background:#173524}
 .shell aside.collapsed .navsub{margin:0;padding:0;border-left:0}
 .shell .profbar h1{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .shell .profmenu{position:relative;flex:none}
-.shell .profbtn{display:flex;align-items:center;gap:10px;padding:5px 12px 5px 5px;border-radius:24px;border:1px solid #f0f0f3;background:#fff;box-shadow:var(--shadow);cursor:pointer;color:inherit;font:inherit;text-align:left;transition:border-color .15s}
+.shell .profbtn{display:flex;align-items:center;justify-content:center;padding:2px;border-radius:50%;border:1px solid #f0f0f3;background:#fff;box-shadow:var(--shadow);cursor:pointer;color:inherit;font:inherit;transition:border-color .15s}
 .shell .profbtn:hover{border-color:#f3c3c5}
 .shell .profbtn[aria-expanded=true]{border-color:var(--red)}
 .shell .profAvatar{flex:none;width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,#d71920,#7d0d11);color:#fff;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700}
@@ -410,10 +410,8 @@ html[data-theme=dark] .shell .svcGroupCount.full{background:#173524}
 html[data-theme=dark] .shell .profbtn{background:#1f1f24;border-color:#33333a;color:#ececf0}
 .livestrip:has(.deskback){z-index:900}
 .livestrip .profmenu{padding-left:10px;border-left:1px solid #8883}
-.livestrip .profbtn{padding:3px 9px 3px 3px;gap:7px;box-shadow:none;background:transparent;border-color:#8883}
-.livestrip .profAvatar{width:26px;height:26px;font-size:11px}
-.livestrip .profWho b{font-size:12px;max-width:130px}
-.livestrip .profWho small{font-size:10px}
+.livestrip .profbtn{padding:2px;border-radius:50%;box-shadow:none;background:transparent;border-color:#8883}
+.livestrip .profAvatar{width:28px;height:28px;font-size:11px}
 .livestrip .profdrop{left:auto;right:0}
 @media(max-width:700px){
   .shell .navgroup,.shell .navsub{display:contents}
