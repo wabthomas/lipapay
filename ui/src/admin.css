@@ -247,3 +247,31 @@ html[data-theme=dark] .shell .svcFoot{border-color:#33333a}
 html[data-theme=dark] .shell .svcBar .find{background:#1f1f24}
 html[data-theme=dark] .shell .svcPill.on{background:#173524}
 html[data-theme=dark] .shell .svcGroupCount.full{background:#173524}
+
+/* dashboard sidebar: collapsible to an icon rail (PanelLeft toggle, tooltips, badge dots) */
+.shell aside{transition:width .25s ease}
+.shell aside .logo{padding:0}
+.shell .sidehead{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 4px 18px 10px}
+.shell .sidetoggle{flex:none;width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:transparent;border:1px solid #ffffff1f;color:#c9cad1;cursor:pointer;transition:background .15s,color .15s,border-color .15s}
+.shell .sidetoggle:hover{background:#ffffff14;color:#fff;border-color:#ffffff33}
+.shell .sidemark{font-size:20px;font-weight:700;line-height:1;letter-spacing:-.02em}
+.shell .sidemark b{color:#f2545b}
+.shell aside.collapsed{width:70px}
+.shell aside.collapsed .sidehead{flex-direction:column;justify-content:flex-start;gap:12px;padding:2px 0 18px}
+.shell aside.collapsed a{position:relative;justify-content:center;gap:0;padding:11px 0}
+.shell aside.collapsed a svg{width:19px;height:19px}
+.shell aside.collapsed .navlabel{display:none}
+.shell aside.collapsed .sep{margin:10px 4px}
+.shell aside.collapsed .navbadge{position:absolute;top:8px;right:13px;margin:0;min-width:0;width:9px;height:9px;padding:0;border:2px solid #232328;border-radius:50%;font-size:0;line-height:0}
+.shell aside.collapsed a::after{content:attr(data-tip);position:absolute;left:calc(100% + 12px);top:50%;transform:translate(-4px,-50%);background:#0c0c0e;border:1px solid #ffffff2e;color:#fff;font-size:12px;font-weight:600;line-height:1.2;padding:7px 10px;border-radius:9px;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .15s,transform .15s;z-index:80;box-shadow:0 8px 20px #0009}
+.shell aside.collapsed a:hover::after,.shell aside.collapsed a:focus-visible::after{opacity:1;transform:translate(0,-50%)}
+@media(max-width:700px){
+  .shell aside.collapsed{width:auto}
+  .shell .sidehead{display:contents}
+  .shell .sidemark,.shell .sidetoggle{display:none}
+  .shell aside.collapsed a{justify-content:flex-start;padding:10px;position:static}
+  .shell aside.collapsed .navlabel{display:inline}
+  .shell aside.collapsed .navbadge{position:static;width:auto;height:auto;min-width:19px;padding:1px 5px;border:0;border-radius:10px;font-size:11px;line-height:1.4}
+  .shell aside.collapsed a::after{display:none}
+}
+@media(prefers-reduced-motion:reduce){.shell aside,.shell aside.collapsed a::after{transition:none}}

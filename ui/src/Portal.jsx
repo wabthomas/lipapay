@@ -2,7 +2,7 @@ import CaseDesk from "./CaseDesk.jsx";
 import {QrSvg} from "./QrCard.jsx";
 import {useEffect, useRef, useState} from "react";
 import {Bell, ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, Banknote, BarChart3, Building2, Code, Coins, DollarSign, Droplets, FileText, GraduationCap, Headphones, IdCard, Landmark, LayoutDashboard, Link2, LogOut,
-  Megaphone, Pause, Play, Percent, QrCode, ScrollText, Search, Settings, ShieldAlert, Smartphone, Store, ToggleRight, Tv, UserCog, Users, Wallet, MessageSquare, Star, Zap} from "lucide-react";
+  Megaphone, PanelLeftClose, PanelLeftOpen, Pause, Play, Percent, QrCode, ScrollText, Search, Settings, ShieldAlert, Smartphone, Store, ToggleRight, Tv, UserCog, Users, Wallet, MessageSquare, Star, Zap} from "lucide-react";
 import {api, cents, newKey, offline, portalKind, portalToken, usd} from "./lib.js";
 import {LOGOS} from "./logos.js";
 import {Back, Field, Form, Logo} from "./ui.jsx";
@@ -365,6 +365,8 @@ export default function Portal({hash}) {
   const [stepup, setStepup] = useState(null);
   const reload = () => setVersion(v => v + 1);
   const [desk, setDesk] = useState(null);           // the blocked transaction open in the case desk
+  const [collapsed, setCollapsed] = useState(() => { try { return localStorage.getItem("lipa-sidebar") === "collapsed" } catch { return false } });
+  const toggleSidebar = () => setCollapsed(v => { const next = !v; try { localStorage.setItem("lipa-sidebar", next ? "collapsed" : "expanded") } catch {} return next });
   useEffect(() => { const open = e => setDesk(e.detail); addEventListener("lipa-open-case", open); return () => removeEventListener("lipa-open-case", open) }, []);
   const confirmAction = (label, hasPassword) => new Promise(resolve => setStepup({label, hasPassword, resolve}));
   const closeStepup = result => { setStepup(cur => { if (cur) cur.resolve(result); return null }) };
@@ -420,11 +422,19 @@ export default function Portal({hash}) {
       {data.role === "admin" && desk && <CaseDesk key={desk} practice={desk === "test"} item={disputes.find(c => c.id === desk)} customers={data.data.customers}
         owner={data.security.owner} canMessage={data.data.perms === null || data.data.perms.some(p => p === "Customers" || p === "System messages")}
         canFreeze={data.data.perms === null || data.data.perms.includes("Customers")} close={() => setDesk(null)} changed={reload} />}
-      <aside><Logo />
-        {names.map(n => { const Icon = ICONS[n] || FileText; return <a key={n} href={link(n)} aria-current={n === page ? "page" : undefined} onClick={() => setFlash("")}><Icon size={17} />{n}{badge(n) > 0 && <i className="navbadge">{badge(n)}</i>}</a> })}
+      <aside className={collapsed ? "collapsed" : undefined} data-sidebar={collapsed ? "collapsed" : "expanded"}>
+        <div className="sidehead">
+          {collapsed ? <span className="sidemark" aria-hidden="true">L<b>P</b></span> : <Logo />}
+          <button type="button" className="sidetoggle" data-sidebar-toggle="" aria-expanded={!collapsed}
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} title={collapsed ? "Expand sidebar" : "Collapse sidebar"} onClick={toggleSidebar}>
+            {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+          </button>
+        </div>
+        {names.map(n => { const Icon = ICONS[n] || FileText, count = badge(n); return <a key={n} href={link(n)} aria-current={n === page ? "page" : undefined}
+          aria-label={count ? `${n}, ${count} waiting` : n} data-tip={count ? `${n} · ${count} waiting` : n} onClick={() => setFlash("")}><Icon size={17} /><span className="navlabel">{n}</span>{count > 0 && <i className="navbadge">{count}</i>}</a> })}
         <div className="sep" />
-        {!offline() && <a href="./"><Smartphone size={17} />Customer app</a>}
-        <a href="#" id="out" onClick={async e => { e.preventDefault(); await call("logout", {}).catch(() => {}); portalToken.set(null); setData(false) }}><LogOut size={17} />Sign out</a>
+        {!offline() && <a href="./" aria-label="Customer app" data-tip="Customer app"><Smartphone size={17} /><span className="navlabel">Customer app</span></a>}
+        <a href="#" id="out" aria-label="Sign out" data-tip="Sign out" onClick={async e => { e.preventDefault(); await call("logout", {}).catch(() => {}); portalToken.set(null); setData(false) }}><LogOut size={17} /><span className="navlabel">Sign out</span></a>
       </aside>
       <section key={data.role + page}>
         {canReview && <LiveReview data={data.data} updatedAt={updatedAt} href={link} />}
