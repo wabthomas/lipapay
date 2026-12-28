@@ -1,7 +1,7 @@
 import CaseDesk from "./CaseDesk.jsx";
 import {QrSvg} from "./QrCard.jsx";
 import {useEffect, useRef, useState} from "react";
-import {Bell, ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, Banknote, BarChart3, Building2, Code, Coins, DollarSign, Droplets, FileText, GraduationCap, Headphones, IdCard, Landmark, LayoutDashboard, Link2, LogOut,
+import {Bell, ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, Banknote, BarChart3, Building2, ChevronDown, Code, Coins, DollarSign, Droplets, Eye, FileText, GraduationCap, Headphones, IdCard, Landmark, LayoutDashboard, Link2, LogOut, Pencil, X,
   Megaphone, PanelLeftClose, PanelLeftOpen, Pause, Play, Percent, QrCode, ScrollText, Search, Settings, ShieldAlert, Smartphone, Store, ToggleRight, Tv, UserCog, Users, Wallet, MessageSquare, Star, Zap} from "lucide-react";
 import {api, cents, newKey, offline, portalKind, portalToken, usd} from "./lib.js";
 import {LOGOS} from "./logos.js";
@@ -17,6 +17,62 @@ const ICONS = {"Overview": LayoutDashboard, "Payment services": ToggleRight, "Su
   "Fraud & disputes": ShieldAlert, "Reports & analytics": BarChart3, "Staff & permissions": UserCog, "Audit logs": ScrollText, "System settings": Settings, "Payments": ArrowLeftRight,
   "QR codes": QrCode, "Payment links": Link2, "Invoices": FileText, "Team & access": Users, "Developer API": Code, "Settings": Settings, "Cash in": ArrowDownToLine, "Cash out": ArrowUpFromLine,
   "Float & liquidity": Wallet, "Notifications": Bell, "Commissions": Coins, "Outlet profile": Store, "Support": Headphones};
+// admin sidebar: standalone entries first, then collapsible groups (submenus)
+const NAV_TOP = ["Overview", "Notifications"];
+const NAV_GROUPS = [
+  ["Operations", ["Transactions", "Transfers & payouts", "Settlements", "Payment providers"]],
+  ["People", ["Customers", "Merchants", "Agents"]],
+  ["Risk & oversight", ["Fraud & disputes", "KYC verification", "Wallet management", "Reports & analytics", "Audit logs"]],
+  ["Payments setup", ["Payment services", "Fees & tariffs", "Exchange rates", "Offers & campaigns"]],
+  ["Communication", ["Support messages", "System messages", "Ratings"]],
+  ["System", ["Staff & permissions", "System settings"]],
+];
+const navGroupOf = n => (NAV_GROUPS.find(([, items]) => items.includes(n)) || [])[0] || null;
+
+const profInitials = name => String(name || "?").trim().split(/\s+/).slice(0, 2).map(w => w[0]).join("").toUpperCase() || "?";
+
+function ProfileMenu({name, role, security, onSignOut, onEdit}) {
+  const [open, setOpen] = useState(false), [view, setView] = useState(false);
+  const ref = useRef(null), btnRef = useRef(null);
+  const roleLabel = security?.owner ? "Owner" : role === "admin" ? "Staff" : role[0].toUpperCase() + role.slice(1);
+  useEffect(() => {
+    if (!open && !view) return;
+    const onDoc = e => { if (open && ref.current && !ref.current.contains(e.target)) setOpen(false) };
+    const onKey = e => { if (e.key === "Escape") { setOpen(false); setView(false); btnRef.current?.focus() } };
+    document.addEventListener("mousedown", onDoc); document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("mousedown", onDoc); document.removeEventListener("keydown", onKey) };
+  }, [open, view]);
+  const rows = [["Name", name], ["Role", roleLabel], ...(security?.phone ? [["Sign-in number", security.phone]] : []),
+    ...(security ? [["Access", security.owner ? "Owner, everything" : "Staff"], ["Password", security.password ? "Set" : "Not set"], ["Signed-in devices", security.sessions]] : [])];
+  return <div className="profmenu" ref={ref}>
+    <button type="button" ref={btnRef} className="profbtn" data-profile-toggle="" aria-haspopup="menu" aria-expanded={open}
+      aria-label={`Profile: ${name}, ${roleLabel}`} onClick={() => setOpen(v => !v)}>
+      <span className="profAvatar" aria-hidden="true">{profInitials(name)}</span>
+      <span className="profWho"><b>{name}</b><small>{roleLabel}</small></span>
+      <ChevronDown size={15} className="profChev" />
+    </button>
+    {open && <div className="profdrop card" role="menu" aria-label="Profile" data-profile-menu="">
+      <div className="profdropHead"><span className="profAvatar lg" aria-hidden="true">{profInitials(name)}</span>
+        <span><b>{name}</b><small>{roleLabel}{security?.phone ? ` · ${security.phone}` : ""}</small></span></div>
+      <button type="button" role="menuitem" className="profitem" data-profile-view="" onClick={() => { setOpen(false); setView(true) }}><Eye size={16} />View profile</button>
+      <button type="button" role="menuitem" className="profitem" data-profile-edit="" onClick={() => { setOpen(false); onEdit() }}><Pencil size={16} />Edit profile</button>
+      <div className="profsep" />
+      <button type="button" role="menuitem" className="profitem danger" data-profile-logout="" onClick={onSignOut}><LogOut size={16} />Sign out</button>
+    </div>}
+    {view && <div className="deskback" onClick={() => setView(false)}>
+      <div className="desk profdesk" role="dialog" aria-modal="true" aria-label="Profile" data-profile-dialog="" onClick={e => e.stopPropagation()}>
+        <header><span className="profAvatar lg" aria-hidden="true">{profInitials(name)}</span>
+          <div><b>{name}</b><span>{roleLabel}</span></div>
+          <button type="button" aria-label="Close profile" onClick={() => setView(false)}><X size={16} /></button></header>
+        <dl className="profrows">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+        <div className="deskbtns">
+          <button type="button" className="deskbtn solid" onClick={() => { setView(false); onEdit() }}><Pencil size={14} />Edit profile</button>
+          <button type="button" className="deskbtn" onClick={() => setView(false)}>Close</button>
+        </div>
+      </div></div>}
+  </div>;
+}
+
 const call = (path, body) => api(path, body, portalToken);
 const prefix = () => offline() ? "portal/" : "";
 const link = name => "#" + prefix() + encodeURIComponent(name);
@@ -367,6 +423,9 @@ export default function Portal({hash}) {
   const [desk, setDesk] = useState(null);           // the blocked transaction open in the case desk
   const [collapsed, setCollapsed] = useState(() => { try { return localStorage.getItem("lipa-sidebar") === "collapsed" } catch { return false } });
   const toggleSidebar = () => setCollapsed(v => { const next = !v; try { localStorage.setItem("lipa-sidebar", next ? "collapsed" : "expanded") } catch {} return next });
+  const [openGroup, setOpenGroup] = useState(() => { try { return localStorage.getItem("lipa-nav-open") || null } catch { return null } });
+  useEffect(() => { const wanted = hash.startsWith(prefix()) ? hash.slice(prefix().length) : "", g = navGroupOf(wanted); if (g) setOpenGroup(g) }, [hash]);
+  useEffect(() => { try { localStorage.setItem("lipa-nav-open", openGroup || "") } catch {} }, [openGroup]);
   useEffect(() => { const open = e => setDesk(e.detail); addEventListener("lipa-open-case", open); return () => removeEventListener("lipa-open-case", open) }, []);
   const confirmAction = (label, hasPassword) => new Promise(resolve => setStepup({label, hasPassword, resolve}));
   const closeStepup = result => { setStepup(cur => { if (cur) cur.resolve(result); return null }) };
@@ -413,6 +472,17 @@ export default function Portal({hash}) {
   const badge = n => alerts.filter(a => n === "Notifications" || a.page === n).length;
   const names = Object.keys(data.pages), wanted = hash.startsWith(prefix()) ? hash.slice(prefix().length) : "";
   const page = names.includes(wanted) ? wanted : names[0];
+  const navLink = n => { const Icon = ICONS[n] || FileText, count = badge(n);
+    return <a key={n} href={link(n)} aria-current={n === page ? "page" : undefined}
+      aria-label={count ? `${n}, ${count} waiting` : n} data-tip={count ? `${n} · ${count} waiting` : n}
+      onClick={() => setFlash("")}><Icon size={17} /><span className="navlabel">{n}</span>{count > 0 && <i className="navbadge">{count}</i>}</a> };
+  const signOut = async e => { e?.preventDefault(); await call("logout", {}).catch(() => {}); portalToken.set(null); setData(false) };
+  const editProfile = () => {
+    const target = ["Outlet profile", "Settings", "System settings"].find(n => names.includes(n));
+    if (!target) return;
+    location.hash = link(target);
+    if (target === "System settings") setTimeout(() => document.getElementById("system-account")?.scrollIntoView({behavior: "smooth", block: "start"}), 450);
+  };
   const canReview = data.role === "admin" && (data.security?.owner || data.data.perms?.includes("Transactions") || data.data.perms?.includes("Reports & analytics"));
   const wrongPortal = portal && data.role !== portal && !offline();
   return (
@@ -430,18 +500,34 @@ export default function Portal({hash}) {
             {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
           </button>
         </div>
-        {names.map(n => { const Icon = ICONS[n] || FileText, count = badge(n); return <a key={n} href={link(n)} aria-current={n === page ? "page" : undefined}
-          aria-label={count ? `${n}, ${count} waiting` : n} data-tip={count ? `${n} · ${count} waiting` : n} onClick={() => setFlash("")}><Icon size={17} /><span className="navlabel">{n}</span>{count > 0 && <i className="navbadge">{count}</i>}</a> })}
+        {data.role === "admin" ? <>
+          {NAV_TOP.filter(n => names.includes(n)).map(navLink)}
+          {NAV_GROUPS.map(([g, items]) => { const shown = items.filter(n => names.includes(n));
+            if (!shown.length) return null;
+            const open = openGroup === g || collapsed, total = shown.reduce((s, n) => s + badge(n), 0);
+            return <div className="navgroup" key={g}>
+              <button type="button" className="navgrouphead" data-navgroup={g} aria-expanded={openGroup === g}
+                onClick={() => setOpenGroup(openGroup === g ? null : g)}>
+                <span>{g}</span>{total > 0 && <b className="navgroupbadge">{total}</b>}
+                <ChevronDown size={14} className="navchev" aria-hidden="true" />
+              </button>
+              {open && <div className="navsub">{shown.map(navLink)}</div>}
+            </div> })}
+          {names.filter(n => !NAV_TOP.includes(n) && !NAV_GROUPS.some(([, items]) => items.includes(n))).map(navLink)}
+        </> : names.map(navLink)}
         <div className="sep" />
         {!offline() && <a href="./" aria-label="Customer app" data-tip="Customer app"><Smartphone size={17} /><span className="navlabel">Customer app</span></a>}
-        <a href="#" id="out" aria-label="Sign out" data-tip="Sign out" onClick={async e => { e.preventDefault(); await call("logout", {}).catch(() => {}); portalToken.set(null); setData(false) }}><LogOut size={17} /><span className="navlabel">Sign out</span></a>
+        <a href="#" id="out" aria-label="Sign out" data-tip="Sign out" onClick={signOut}><LogOut size={17} /><span className="navlabel">Sign out</span></a>
       </aside>
       <section key={data.role + page}>
         {canReview && <LiveReview data={data.data} updatedAt={updatedAt} href={link} />}
         {wrongPortal && <div className="note">This is a <b>{data.role}</b> account. Open the dedicated <a href={PORTAL_META[data.role].href}>{PORTAL_META[data.role].label}</a>.</div>}
-        {page !== names[0]
-          ? <><div className="topbar"><Back onClick={() => history.back()} /><h1>{page}</h1></div><p className="sub">{data.name} · {data.role}</p></>
-          : <><p className="sub">{data.name} · {data.role}</p><h1>{page}</h1></>}
+        <div className="topbar profbar">
+          <ProfileMenu name={data.name} role={data.role} security={data.security} onSignOut={signOut} onEdit={editProfile} />
+          {page !== names[0] && <Back onClick={() => history.back()} />}
+          <h1>{page}</h1>
+        </div>
+        <p className="sub">{data.name} · {data.role}</p>
         {flash && <div className={"note" + (bad ? " bad" : "")} role="status">{flash}</div>}
         {data.role === "admin"
           ? <AdminPage confirmAction={label => confirmAction(label, Boolean(data.security?.password))} renderCase={c => <Case key={c.id} c={c} done={done} />} security={data.security} me={data.name} name={page} data={data.data} pages={data.pages} done={done} blocks={data.pages[page].filter(b => ADMIN_BLOCKS.includes(b.type)).map((b, i) => <Block key={i} b={b} done={done} />)} />

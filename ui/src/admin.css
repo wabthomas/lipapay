@@ -368,3 +368,51 @@ html[data-theme=dark] .shell .svcGroupCount.full{background:#173524}
 @media(max-width:1100px){.shell .dashMain{grid-template-columns:1fr}}
 @media(max-width:700px){.shell .dashChart{height:180px}.shell .dashStats{grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}}
 @media(prefers-reduced-motion:reduce){.shell .dashStat,.shell .dashQuick{transition:none}.shell a.dashStat:hover,.shell .dashQuick:hover{transform:none}}
+
+/* sidebar groups/submenus with toggles, and profile dropdown in the topbar */
+.shell .navgroup{margin-top:8px}
+.shell .navgrouphead{width:100%;display:flex;align-items:center;gap:8px;padding:8px 10px 5px;background:none;border:0;color:#8f919c;font:inherit;font-size:10.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;cursor:pointer;text-align:left}
+.shell .navgrouphead:hover{color:#fff}
+.shell .navgrouphead .navchev{flex:none;margin-left:auto;transition:transform .18s}
+.shell .navgrouphead[aria-expanded=false] .navchev{transform:rotate(-90deg)}
+.shell .navgrouphead .navgroupbadge{margin-left:auto;background:#d71920;color:#fff;font-size:10px;font-weight:700;min-width:18px;text-align:center;border-radius:9px;padding:1px 6px;line-height:1.4}
+.shell .navgrouphead .navgroupbadge + .navchev{margin-left:0}
+.shell .navsub{margin:3px 0 2px 16px;padding-left:9px;border-left:1px solid #ffffff1f;display:flex;flex-direction:column;gap:1px}
+.shell .navsub a{padding:8px 10px;font-size:12.5px}
+.shell aside.collapsed .navgrouphead{display:none}
+.shell aside.collapsed .navsub{margin:0;padding:0;border-left:0}
+.shell .profbar h1{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.shell .profmenu{position:relative;flex:none}
+.shell .profbtn{display:flex;align-items:center;gap:10px;padding:5px 12px 5px 5px;border-radius:24px;border:1px solid #f0f0f3;background:#fff;box-shadow:var(--shadow);cursor:pointer;color:inherit;font:inherit;text-align:left;transition:border-color .15s}
+.shell .profbtn:hover{border-color:#f3c3c5}
+.shell .profbtn[aria-expanded=true]{border-color:var(--red)}
+.shell .profAvatar{flex:none;width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,#d71920,#7d0d11);color:#fff;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700}
+.shell .profAvatar.lg{width:46px;height:46px;font-size:15px}
+.shell .profWho{display:flex;flex-direction:column;line-height:1.25;min-width:0}
+.shell .profWho b{font-size:13px;max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.shell .profWho small{font-size:11px;color:var(--grey)}
+.shell .profChev{flex:none;color:var(--grey);transition:transform .18s}
+.shell .profbtn[aria-expanded=true] .profChev{transform:rotate(180deg)}
+.shell .profdrop{position:absolute;top:calc(100% + 8px);left:0;width:252px;margin:0;padding:8px;z-index:120;animation:rise .18s}
+.shell .profdropHead{display:flex;gap:10px;align-items:center;padding:8px 8px 10px;border-bottom:1px solid #8882;margin-bottom:6px}
+.shell .profdropHead>span{display:flex;flex-direction:column;min-width:0}
+.shell .profdropHead b{font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.shell .profdropHead small{font-size:11.5px;color:var(--grey)}
+.shell .profitem{display:flex;align-items:center;gap:10px;width:100%;padding:9px 10px;border-radius:10px;background:none;border:0;font:inherit;font-size:13px;font-weight:600;color:inherit;cursor:pointer;text-align:left}
+.shell .profitem:hover{background:#8881}
+.shell .profitem.danger{color:var(--red)}
+.shell .profsep{height:1px;background:#8882;margin:6px 4px}
+.shell .profdesk{max-width:420px}
+.shell .profrows{display:block;margin:14px 0}
+.shell .profrows>div{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid #8882;font-size:13px}
+.shell .profrows dt{opacity:.6}
+.shell .profrows dd{margin:0;font-weight:600;text-align:right;overflow-wrap:anywhere}
+html[data-theme=dark] .shell .profbtn{background:#1f1f24;border-color:#33333a;color:#ececf0}
+@media(max-width:700px){
+  .shell .navgroup,.shell .navsub{display:contents}
+  .shell .navgrouphead{display:none}
+  .shell .profWho{display:none}
+  .shell .profbtn{padding:5px}
+  .shell .profChev{display:none}
+}
+@media(prefers-reduced-motion:reduce){.shell .navgrouphead .navchev,.shell .profChev{transition:none}.shell .profdrop{animation:none}}
