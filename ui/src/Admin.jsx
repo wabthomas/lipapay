@@ -1,5 +1,5 @@
-import {useState} from "react";
-import {Download, Search} from "lucide-react";
+import {useEffect, useRef, useState} from "react";
+import {BellRing, Blocks, Download, KeyRound, LayoutGrid, LockKeyhole, Search, Server, UserRound} from "lucide-react";
 import {api, cents, offline, portalToken, usd} from "./lib.js";
 import {acknowledge, adminAlerts, alertPrefs, askPush, push, pushState, setAlertPref} from "./alerts.js";
 import {Agent, Customer, NewAgent} from "./People.jsx";
@@ -161,10 +161,35 @@ function SystemSettings({data, extra, run}) {
     Object.assign(document.createElement("a"), {href: url, download: "lipapay-records.json"}).click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
-  return <>
-    {sec.owner && <Integrations integrations={data.integrations} run={run} />}
+  const layoutRef = useRef(null);
+  const jump = [
+    ...(sec.owner ? [["system-api", "API integrations", Blocks]] : []),
+    ["system-alarm", "Alarm and notifications", BellRing],
+    ["system-pin", "Change PIN", KeyRound],
+    ["system-password", sec.password ? "Change password" : "Set a password", LockKeyhole],
+    ["system-account", "My account", UserRound],
+    ["system-platform", "Platform", Server],
+    ["system-manage", "Manage", LayoutGrid],
+  ];
+  const [active, setActive] = useState(jump[0][0]);
+  useEffect(() => {
+    const root = layoutRef.current;
+    if (!root) return;
+    const obs = new IntersectionObserver(entries => entries.forEach(e => { if (e.isIntersecting) setActive(e.target.id) }), {rootMargin: "-20% 0px -65% 0px"});
+    root.querySelectorAll("[data-setsec]").forEach(s => obs.observe(s));
+    return () => obs.disconnect();
+  }, [sec.owner]);
+  const go = id => { setActive(id); document.getElementById(id)?.scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start"}) };
+  return <div className="setlayout" ref={layoutRef}>
+    <nav className="card setnav" aria-label="System settings sections" data-setnav="">
+      <p className="setnavTitle">Settings</p>
+      {jump.map(([id, label, Icon]) => <a key={id} href="#" data-setjump={id} aria-current={active === id ? "true" : undefined}
+        onClick={e => { e.preventDefault(); go(id) }}><Icon size={16} />{label}</a>)}
+    </nav>
+    <div className="setmain">
+    {sec.owner && <section className="setsec" id="system-api" data-setsec=""><Integrations integrations={data.integrations} run={run} /></section>}
     <div className="settingsgrid">
-    <Card title="Alarm and notifications">
+    <section className="setsec" id="system-alarm" data-setsec=""><Card title="Alarm and notifications">
       <p className="sub">A blocked transaction always opens a flashing warning on every admin screen.</p>
       {toggle("sound", "Alarm sound", "Repeats until you review or silence it")}
       {toggle("vibrate", "Vibration", "On phones that support it")}
@@ -174,35 +199,36 @@ function SystemSettings({data, extra, run}) {
         <button type="button" className="mini" data-do="test-alarm" onClick={() => { dispatchEvent(new Event("lipa-test-alarm")); push("⚠ Test alarm", "Notifications are working.", "test") }}>Test the alarm</button>
       </div>
       <p className="sub">Notifications arrive while the portal is open, including in a background tab. They cannot arrive once the browser is closed.</p>
-    </Card>
-    <Card title="Change PIN">
+    </Card></section>
+    <section className="setsec" id="system-pin" data-setsec=""><Card title="Change PIN">
       <Fields name="pin" label="Change PIN" fields={[["old", "Current PIN", "password"], ...secret, ["pin", "New 4-digit PIN", "password"], ["confirm", "New PIN again", "password"]]}
         onSubmit={v => mine("change_pin", v)} />
-    </Card>
-    <Card title={sec.password ? "Change password" : "Set a password"}>
+    </Card></section>
+    <section className="setsec" id="system-password" data-setsec=""><Card title={sec.password ? "Change password" : "Set a password"}>
       <p className="sub">{sec.password ? "Sign-in asks for your PIN and this password." : "Adds a second secret: sign-in will ask for your PIN and this password. Keep it safe, there is no recovery yet."}</p>
       <Fields key={String(sec.password)} name="password" label="Save password" fields={[["old", "Current PIN", "password"], ...secret, ["new", "New password (8 or more)", "password"], ["confirm", "New password again", "password"]]}
         onSubmit={v => mine("set_password", v)} />
       {sec.password && <Fields name="nopassword" label="Remove password" fields={[["old", "Current PIN", "password"], ...secret]} onSubmit={v => mine("remove_password", v)} />}
-    </Card>
-    <Card title="My account">
+    </Card></section>
+    <section className="setsec" id="system-account" data-setsec=""><Card title="My account">
       <Info rows={[["Name", extra.me], ["Sign-in number", sec.phone], ["Access", sec.owner ? "Owner, everything" : "Staff"], ["Signed-in devices", sec.sessions]]} />
       <div className="acts"><Act data-do="signout-others" confirm run={() => mine("signout_others", {})}>Sign out other devices</Act></div>
-    </Card>
-    <Card title="Platform">
+    </Card></section>
+    <section className="setsec" id="system-platform" data-setsec=""><Card title="Platform">
       <Info rows={[["Mode", "Production"], ["Data", "Saved by the server"], ["Services switched off", extra.off.length]]} />
       <div className="acts">
         {has("Payment services") && <><Act data-do="pause-all" danger run={() => run("services_all", {active: false}, "All services paused.")}>Pause all payments</Act>
           <Act data-do="resume-all" run={() => run("services_all", {active: true}, "All services resumed.")}>Resume all</Act></>}
         <button type="button" className="mini" data-do="backup" onClick={backup}><Download size={14} />Download records</button>
       </div>
-    </Card>
-    <Card title="Manage">
+    </Card></section>
+    <section className="setsec" id="system-manage" data-setsec=""><Card title="Manage">
       <div className="managelinks">{["Payment services", "Fees & tariffs", "Exchange rates", "Payment providers", "Staff & permissions", "Offers & campaigns", "System messages", "Audit logs"].filter(has)
         .map(name => <a key={name} className="task" href={href(name)}><span>{name}</span><b>›</b></a>)}</div>
-    </Card>
+    </Card></section>
   </div>
-  </>;
+    </div>
+  </div>;
 }
 
 function Customers({data, run, extra}) {

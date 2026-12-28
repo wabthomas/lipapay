@@ -275,3 +275,23 @@ html[data-theme=dark] .shell .svcGroupCount.full{background:#173524}
   .shell aside.collapsed a::after{display:none}
 }
 @media(prefers-reduced-motion:reduce){.shell aside,.shell aside.collapsed a::after{transition:none}}
+
+/* system settings: sticky side menu + anchored sections (desktop), chip row on small screens */
+.shell .setlayout{display:flex;gap:16px;align-items:flex-start}
+.shell .setnav{position:sticky;top:124px;flex:none;width:232px;margin:0;padding:10px}
+.shell .setnavTitle{font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--grey);padding:6px 10px 8px}
+.shell .setnav a{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:11px;color:inherit;text-decoration:none;font-size:13px;font-weight:600;transition:background .15s,color .15s}
+.shell .setnav a:hover{background:#8881}
+.shell .setnav a[aria-current=true]{background:#d7192014;color:var(--red)}
+.shell .setnav a[aria-current=true] svg{color:var(--red)}
+.shell .setmain{flex:1;min-width:0}
+.shell .setsec{scroll-margin-top:118px;min-width:0}
+.shell .setmain>.settingsgrid{margin-top:12px}
+.shell .setmain>.setsec>.apiSection{margin-bottom:0}
+@media(max-width:900px){
+  .shell .setlayout{flex-direction:column}
+  .shell .setnav{position:static;width:auto;align-self:stretch;display:flex;gap:6px;overflow-x:auto;padding:8px}
+  .shell .setnavTitle{display:none}
+  .shell .setnav a{white-space:nowrap;flex:none}
+}
+@media(prefers-reduced-motion:reduce){.shell .setnav a{transition:none}}
