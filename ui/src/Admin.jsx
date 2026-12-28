@@ -315,8 +315,18 @@ const PAGES = {
     <Card title="Send a message"><Message customers={data.customers} run={run} /></Card>
     <Table name="messages" id={m => m.id} rows={data.messages} columns={["Date", "To", "Title", "Message"]} cells={m => [when(m.at), m.to_name || "All customers", m.title, m.body]} />
   </>,
-  "Payment services": ({blocks, run}) => <><div className="acts"><Act data-do="pause-all" danger run={() => run("services_all", {active: false}, "All services paused.")}>Pause all services</Act>
-    <Act data-do="resume-all" run={() => run("services_all", {active: true}, "All services resumed.")}>Resume all</Act></div>{blocks}</>,
+  "Payment services": ({blocks, run, extra}) => { const items = extra.services || [], total = items.length, off = items.filter(s => !s.active).length, on = total - off;
+    return <><div className="card svcControl" data-svc-control="">
+      <div className="svcControlText"><h3>Global control</h3>
+        <p>Pause every service at once for maintenance or an incident. Payments already in progress still complete — customers only see new payments refused.</p></div>
+      <div className="svcControlScore"><b>{total ? `${on}/${total}` : "—"}</b><span>available</span>
+        <div className="svcMeter"><i style={{width: total ? `${100 * on / total}%` : "0%"}} /></div>
+        <small>{off ? `${off} paused` : "Nothing paused"}</small></div>
+      <div className="svcControlActs">
+        <Act data-do="pause-all" danger disabled={!total || !on} run={() => run("services_all", {active: false}, "All services paused.")}>Pause all services</Act>
+        <Act data-do="resume-all" disabled={!total || !off} run={() => run("services_all", {active: true}, "All services resumed.")}>Resume all</Act>
+      </div>
+    </div>{blocks}</>; },
 };
 
 function Reports({data}) {
@@ -367,7 +377,8 @@ export default function AdminPage({name, data, pages, done, blocks, security, me
   run.fail = message => { done(message, true); return false };
   run.service = (id, active, label) => attempt(() => api("admin/service", {id, active}, portalToken), `${label}: ${active ? "resumed" : "paused"}.`);
   const all = k => Object.values(pages).flat().find(b => b.type === k)?.items || [];
+  const services = all("services");
   const extra = {owner: security.owner, renderCase, requests: data.pin_requests, cases: all("disputes"), pages, security, me, names: Object.keys(pages), kycPending: all("kyc").filter(x => x.status === "pending").length, disputesOpen: all("disputes").filter(x => x.status === "open").length,
-    off: all("services").filter(s => !s.active).map(s => s.id)};
+    services, off: services.filter(s => !s.active).map(s => s.id)};
   return Page ? <Page data={data} run={run} done={done} blocks={blocks} extra={extra} /> : blocks;
 }

@@ -1,9 +1,10 @@
 import CaseDesk from "./CaseDesk.jsx";
 import {QrSvg} from "./QrCard.jsx";
 import {useEffect, useRef, useState} from "react";
-import {Bell, ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, Banknote, BarChart3, Building2, Code, Coins, DollarSign, FileText, Headphones, IdCard, LayoutDashboard, Link2, LogOut,
-  Megaphone, Percent, QrCode, ScrollText, Settings, ShieldAlert, Smartphone, Store, ToggleRight, UserCog, Users, Wallet, MessageSquare, Star} from "lucide-react";
+import {Bell, ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, Banknote, BarChart3, Building2, Code, Coins, DollarSign, Droplets, FileText, GraduationCap, Headphones, IdCard, Landmark, LayoutDashboard, Link2, LogOut,
+  Megaphone, Pause, Play, Percent, QrCode, ScrollText, Search, Settings, ShieldAlert, Smartphone, Store, ToggleRight, Tv, UserCog, Users, Wallet, MessageSquare, Star, Zap} from "lucide-react";
 import {api, cents, newKey, offline, portalKind, portalToken, usd} from "./lib.js";
+import {LOGOS} from "./logos.js";
 import {Back, Field, Form, Logo} from "./ui.jsx";
 import AdminPage from "./Admin.jsx";
 import Alarm from "./Alarm.jsx";
@@ -110,25 +111,124 @@ function CashForm({block, done}) {
   </Form></div>;
 }
 
+// Presentation only (logos, icons, wording): the server stays the source of truth for group, id, name and active.
+const SERVICE_META = {
+  lipa: {logo: LOGOS.lipa, desc: "Transfers and deposits between LIPAPay wallets."},
+  airtel: {logo: LOGOS.airtel, desc: "Send to and receive from Airtel Money numbers."},
+  orange: {logo: LOGOS.orange, desc: "Send to and receive from Orange Money numbers."},
+  mpesa: {logo: LOGOS.mpesa, desc: "Send to and receive from Vodacom M-Pesa numbers."},
+  afrimoney: {logo: LOGOS.afrimoney, desc: "Send to and receive from Afrimoney numbers."},
+  snel: {icon: Zap, color: "#b7791f", bg: "#fdf3e0", desc: "Electricity bill payments (SNEL)."},
+  regideso: {icon: Droplets, color: "#1d6fb8", bg: "#e7f2fb", desc: "Water bill payments (REGIDESO)."},
+  canal: {icon: Tv, color: "#6d28d9", bg: "#f1eafd", desc: "Canal+ subscriptions and renewals."},
+  school: {icon: GraduationCap, color: "#0f766e", bg: "#e2f4f1", desc: "School fees paid from the wallet."},
+  airtime: {icon: Smartphone, color: "#c2410c", bg: "#fdeedd", desc: "Airtime and mobile data for every operator."},
+  merchant: {icon: Store, color: "#d71920", bg: "#fdeeee", desc: "Payments to merchants by code, QR or till number."},
+  request: {icon: Link2, color: "#334155", bg: "#edf1f5", desc: "Payment requests, invoices and payment links."},
+};
+const GROUP_META = {
+  "Money transfers and deposits": {icon: ArrowLeftRight, blurb: "Wallets and mobile money operators customers send to, or deposit from."},
+  "Bill payments": {icon: FileText, blurb: "Utilities and subscriptions paid from the wallet."},
+  "Other payments": {icon: Banknote, blurb: "Top-ups and checkout payments."},
+};
+
 function Services({block, done}) {
   const [busy, setBusy] = useState("");
+  const [busyGroup, setBusyGroup] = useState("");
+  const [armedGroup, setArmedGroup] = useState("");
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState("all");
   const toggle = async s => {
     setBusy(s.id);
     try { await call("admin/service", {id: s.id, active: !s.active}); done(`${s.name} is now ${s.active ? "unavailable" : "available"} to customers.`) }
-    catch (e) { done(e.message) }
+    catch (e) { done(e.message, true) }
     setBusy("");
   };
+  // pause or resume every service of one group, one call per service that actually changes
+  const toggleGroup = async (group, items, active) => {
+    const changed = items.filter(s => s.active !== active);
+    if (!changed.length) return;
+    setBusyGroup(group);
+    try {
+      for (const s of changed) await call("admin/service", {id: s.id, active});
+      done(`${group}: ${changed.length} service${changed.length > 1 ? "s" : ""} ${active ? "resumed" : "paused"}.`);
+    } catch (e) { done(e.message, true) }
+    setBusyGroup("");
+  };
   const groups = [...new Set(block.items.map(s => s.group))];
-  return <>
-    <p className="sub">Switch a service off to stop new payments through it. Payments already in progress still complete.</p>
-    {groups.map(g => <div className="card" key={g}><h3>{g}</h3>
-      {block.items.filter(s => s.group === g).map(s => <div className="service" key={s.id}>
-        <span>{s.name}</span><small className={s.active ? "green" : "red"}>{s.active ? "Available" : "Unavailable"}</small>
-        <button type="button" role="switch" className="switch" aria-checked={s.active} aria-label={s.name} data-service={s.id} disabled={busy === s.id} onClick={() => toggle(s)} />
-      </div>)}
-    </div>)}
-    <p className="hint">Crypto and bank transfers are not built yet, so they always show "Coming soon".</p>
-  </>;
+  const matches = s => (filter === "all" || (filter === "on") === s.active)
+    && (!query || `${s.name} ${s.id} ${s.group} ${SERVICE_META[s.id]?.desc || ""}`.toLowerCase().includes(query.toLowerCase()));
+  const visible = block.items.filter(matches);
+  const filters = [["all", "All", block.items.length], ["on", "Available", block.items.filter(s => s.active).length],
+    ["off", "Paused", block.items.filter(s => !s.active).length]];
+  return <div className="svcPage" data-services-page="">
+    <div className="svcBar">
+      <label className="find"><Search size={15} /><input type="search" aria-label="Search payment services" placeholder="Search a service — Airtel, SNEL, airtime…"
+        value={query} onChange={e => setQuery(e.target.value)} /></label>
+      <div className="chips" role="group" aria-label="Filter by status">
+        {filters.map(([id, label, count]) => <button key={id} type="button" data-svc-filter={id} aria-pressed={filter === id}
+          onClick={() => setFilter(id)}>{label} <i>{count}</i></button>)}
+      </div>
+      {(query || filter !== "all") && <span className="svcShown">{visible.length} of {block.items.length} shown</span>}
+    </div>
+    {groups.map(g => {
+      const items = block.items.filter(s => s.group === g);
+      const shown = items.filter(matches);
+      if (!shown.length) return null;
+      const on = items.filter(s => s.active).length;
+      const Meta = GROUP_META[g] || {icon: ToggleRight, blurb: ""};
+      const GroupIcon = Meta.icon;
+      const groupBusy = busyGroup === g || items.some(s => busy === s.id);
+      return <section className="svcGroup" key={g} aria-label={g}>
+        <div className="svcGroupHead">
+          <span className="svcGroupIcon"><GroupIcon size={19} /></span>
+          <div className="svcGroupText"><h3>{g}</h3><p>{Meta.blurb}</p></div>
+          <span className={"svcGroupCount" + (on === items.length ? " full" : on ? "" : " none")}>{on}/{items.length} available</span>
+          <span className="svcGroupMeter" aria-hidden="true"><i style={{width: `${items.length ? 100 * on / items.length : 0}%`}} /></span>
+          {on > 0
+            ? <button type="button" className={"mini danger" + (armedGroup === g ? " armed" : "")} data-svc-group={g} disabled={groupBusy}
+                onBlur={() => setArmedGroup("")}
+                onClick={() => { if (armedGroup !== g) return setArmedGroup(g); setArmedGroup(""); toggleGroup(g, items, false) }}>
+                <Pause size={13} />{armedGroup === g ? "Tap again to pause" : "Pause group"}</button>
+            : <button type="button" className="mini solid" data-svc-group={g} disabled={groupBusy}
+                onClick={() => toggleGroup(g, items, true)}>
+                <Play size={13} />Resume group</button>}
+        </div>
+        <div className="svcGrid">
+          {shown.map(s => {
+            const meta = SERVICE_META[s.id] || {};
+            const Icon = meta.icon;
+            return <article className={"card svcCard" + (s.active ? "" : " off")} key={s.id} data-svc-card={s.id}>
+              <div className="svcTop">
+                <span className="svcLogo" style={Icon ? {color: meta.color, background: meta.bg} : undefined}>
+                  {meta.logo ? <img src={meta.logo} alt="" /> : Icon ? <Icon size={22} /> : <ToggleRight size={22} />}
+                </span>
+                <span className={"svcPill " + (s.active ? "on" : "off")}><i />{s.active ? "Available" : "Paused"}</span>
+              </div>
+              <h4>{s.name}</h4>
+              <p className="svcId">{s.id}</p>
+              <p className="svcDesc">{meta.desc || (s.active ? "Accepting new payments from customers." : "New payments through this service are refused.")}</p>
+              <div className="svcFoot">
+                <span className="svcEffect">{s.active ? "Accepting new payments" : "New payments refused"}</span>
+                <button type="button" role="switch" className="switch" aria-checked={s.active} aria-label={s.name} data-service={s.id}
+                  disabled={busy === s.id || Boolean(busyGroup)} onClick={() => toggle(s)} />
+              </div>
+            </article>;
+          })}
+        </div>
+      </section>;
+    })}
+    {!visible.length && <div className="card svcEmpty" data-svc-empty="">
+      <b>No service matches{query ? ` “${query}”` : ""}{filter !== "all" ? ` in “${filters.find(f => f[0] === filter)[1]}”` : ""}.</b>
+      <p>Try another name, or show every service again.</p>
+      <button type="button" className="mini solid" onClick={() => { setQuery(""); setFilter("all") }}>Show all services</button>
+    </div>}
+    <div className="svcSoon" data-svc-soon="">
+      <span className="svcSoonItem"><Coins size={17} /><span><b>Crypto transfers</b><small>Bitcoin, USDT, USDC</small></span><em>Coming soon</em></span>
+      <span className="svcSoonItem"><Landmark size={17} /><span><b>Bank transfers</b><small>Bank account in and out</small></span><em>Coming soon</em></span>
+    </div>
+    <p className="hint svcHint">Crypto and bank transfers are not built yet, so they always show “Coming soon”. Switching a service off stops new payments through it; payments already in progress still complete.</p>
+  </div>;
 }
 
 export const RateCredit = () => <a className="link" href="https://www.exchangerate-api.com" target="_blank" rel="noreferrer">Rates By Exchange Rate API</a>;
