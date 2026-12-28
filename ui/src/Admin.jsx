@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from "react";
-import {BellRing, Blocks, Download, KeyRound, LayoutGrid, LockKeyhole, Search, Server, UserRound} from "lucide-react";
+import {ArrowLeftRight, ArrowRight, BellRing, Blocks, Building2, ChevronRight, CircleCheck, Clock, Coins, DollarSign, Download, IdCard, KeyRound, LayoutGrid, LockKeyhole, Megaphone, MessageSquare, Percent, ScrollText, Search, Server, ShieldAlert, Target, ToggleRight, TrendingDown, TrendingUp, UserCog, UserRound, Users} from "lucide-react";
 import {api, cents, offline, portalToken, usd} from "./lib.js";
 import {acknowledge, adminAlerts, alertPrefs, askPush, push, pushState, setAlertPref} from "./alerts.js";
 import {Agent, Customer, NewAgent} from "./People.jsx";
@@ -253,24 +253,141 @@ function Agents({data, run}) {
   </>;
 }
 
+const dashInitials = name => String(name || "?").trim().split(/\s+/).slice(0, 2).map(w => w[0]).join("").toUpperCase() || "?";
+const relTime = t => { const s = Math.max(0, Date.now() / 1000 - (t || 0));
+  if (s < 60) return "just now"; if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h ago`; if (s < 2592000) return `${Math.floor(s / 86400)}d ago`; return when(t) };
+const KIND_COLORS = ["#d71920", "#17171a", "#35b266", "#e0a100", "#2f80ed", "#9aa0aa"];
+const TASK_ICONS = {"Transactions": ArrowLeftRight, "KYC verification": IdCard, "Fraud & disputes": ShieldAlert, "Support messages": MessageSquare,
+  "Agents": UserCog, "Settlements": Building2, "Customers": Users};
+
+function Dashboard({data, extra}) {
+  const txs = data.txs || [], customers = data.customers || [], support = data.support || [], asks = data.asks || [], audit = data.audit || [];
+  const [range, setRange] = useState(7);
+  const now = Date.now() / 1000, day = 86400;
+  const ok = txs.filter(t => t.status === "succeeded"), failed = txs.filter(t => t.status === "failed");
+  const done = txs.filter(t => t.status !== "pending"), revenue = ok.filter(t => t.fee);
+  const inWin = (rows, from, to = now, key = "created") => rows.filter(t => t[key] >= from && t[key] <= to);
+  const winChip = (rows, key = "created") => {
+    const cur = inWin(rows, now - 7 * day, now, key).length, prev = inWin(rows, now - 14 * day, now - 7 * day, key).length;
+    if (!prev) return null;
+    const d = Math.round(100 * (cur - prev) / prev);
+    return <span className={"dashDelta " + (d > 0 ? "up" : d < 0 ? "down" : "flat")}>{d > 0 ? <TrendingUp size={12} /> : d < 0 ? <TrendingDown size={12} /> : null}{Math.abs(d)}%<small>vs prior 7d</small></span>;
+  };
+  const successRate = done.length ? 100 * ok.length / done.length : 0;
+  const statCards = [
+    {icon: Users, label: "Customers", value: customers.length, page: "Customers",
+      sub: `${inWin(customers, now - 7 * day, now, "since").length} joined this week`, chip: winChip(customers, "since")},
+    {icon: ArrowLeftRight, label: "Transaction volume", value: sum(ok), page: "Transactions",
+      sub: `${ok.length} successful payments`, chip: winChip(ok)},
+    {icon: CircleCheck, label: "Success rate", value: done.length ? `${successRate.toFixed(1)}%` : "—", page: null,
+      sub: `${done.length} decided payments`, meter: done.length ? successRate : 0},
+    {icon: Coins, label: "Fee revenue", value: sum(revenue, "fee"), page: "Reports & analytics",
+      sub: `${revenue.length} fee-bearing payments`, chip: winChip(revenue)},
+  ];
+  const buckets = (() => {
+    const weekly = range === 84, span = weekly ? 7 * day : day, n = weekly ? 12 : range;
+    const list = Array.from({length: n}, (_, i) => { const d = new Date((now - (n - i) * span) * 1000);
+      return {label: weekly ? d.toLocaleDateString("en-GB", {day: "numeric", month: "short"}) : range === 7 ? d.toLocaleDateString("en-GB", {weekday: "short"}) : String(d.getDate()),
+        full: d.toLocaleDateString("en-GB", {weekday: "short", day: "numeric", month: "short"}), ok: 0, fail: 0} });
+    const put = (t, key) => { const i = n - 1 - Math.floor((now - t.created) / span); if (i >= 0 && i < n) list[i][key]++ };
+    ok.forEach(t => put(t, "ok")); failed.forEach(t => put(t, "fail"));
+    return list;
+  })();
+  const maxBar = Math.max(1, ...buckets.map(b => b.ok + b.fail));
+  const rangeOk = buckets.reduce((s, b) => s + b.ok, 0), rangeFail = buckets.reduce((s, b) => s + b.fail, 0);
+  const kindCounts = {};
+  ok.forEach(t => { kindCounts[t.kind] = (kindCounts[t.kind] || 0) + 1 });
+  const kindRows = Object.entries(kindCounts).sort((a, b) => b[1] - a[1]);
+  const topKinds = kindRows.slice(0, 5);
+  if (kindRows.length > 5) topKinds.push(["Other", kindRows.slice(5).reduce((s, [, v]) => s + v, 0)]);
+  const CIRC = 2 * Math.PI * 34;
+  let kindOffset = 0;
+  const donut = topKinds.map(([kind, count], i) => { const len = ok.length ? CIRC * count / ok.length : 0; const seg = {kind, count, len, off: kindOffset, color: KIND_COLORS[i % KIND_COLORS.length]}; kindOffset += len; return seg });
+  const tasks = [["Pending payments", txs.filter(t => t.status === "pending").length, "Transactions"], ["Identity checks waiting", extra.kycPending, "KYC verification"],
+    ["Open wrong-transfer cases", extra.disputesOpen, "Fraud & disputes"], ["Unanswered support messages", support.filter(s => s.status === "open").length, "Support messages"],
+    ["Float requests", asks.filter(a => a.kind === "float").length, "Agents"], ["Payout requests", asks.filter(a => a.kind === "settle").length, "Settlements"],
+    ["Accounts frozen or blocked", customers.filter(c => c.status !== "active").length, "Customers"]].filter(x => extra.names.includes(x[2]));
+  const quick = [["Payment services", ToggleRight, extra.off.length], ["KYC verification", IdCard, extra.kycPending], ["Fraud & disputes", ShieldAlert, extra.disputesOpen],
+    ["Fees & tariffs", Percent], ["Exchange rates", DollarSign], ["Payment providers", ArrowLeftRight], ["Staff & permissions", UserCog],
+    ["System messages", Megaphone], ["Audit logs", ScrollText]].filter(([name]) => extra.names.includes(name));
+  const statBody = s => <><span className="dashIcon"><s.icon size={19} /></span><span className="dashStatText">
+    <span className="dashLabel">{s.label}</span><b>{s.value}</b><span className="dashSub">{s.sub}</span>
+    {s.meter != null && <span className="dashMeter"><i style={{width: `${s.meter}%`}} /></span>}{s.chip}</span></>;
+  return <div className="dash" data-dashboard="">
+    <div className="dashStats">
+      {statCards.map(s => s.page && extra.names.includes(s.page)
+        ? <a key={s.label} className="card dashStat" href={href(s.page)} data-stat={s.label}>{statBody(s)}</a>
+        : <div key={s.label} className="card dashStat" data-stat={s.label}>{statBody(s)}</div>)}
+    </div>
+    <div className="dashMain">
+      <div className="card dashChartCard">
+        <div className="dashHead"><div><h3>Payments activity</h3>
+          <p className="sub">{rangeOk} successful · {rangeFail} failed · last {range === 84 ? "12 weeks" : `${range} days`}</p></div>
+          <div className="chips" role="group" aria-label="Chart period">{[[7, "7D"], [30, "30D"], [84, "12W"]].map(([n, l]) =>
+            <button key={n} type="button" data-range={n} aria-pressed={range === n} onClick={() => setRange(n)}>{l}</button>)}</div></div>
+        <div className="dashLegend"><span><i className="lgOk" />Successful</span><span><i className="lgFail" />Failed</span></div>
+        <div className={"dashChart" + (range === 30 ? " dense" : "")} role="img" aria-label={`Successful and failed payments per ${range === 84 ? "week" : "day"}`}>
+          {buckets.map((b, i) => { const total = b.ok + b.fail, show = range === 30 ? (i % 5 === 0 || i === buckets.length - 1) : true;
+            return <div key={i} className={"dashCol" + (i === buckets.length - 1 ? " last" : "")} title={`${b.full}: ${b.ok} successful${b.fail ? `, ${b.fail} failed` : ""}`}>
+              <div className="dashColPlot">{total
+                ? <div className="dashStack" style={{height: `${Math.max(100 * total / maxBar, 3)}%`}}>
+                    <i className="dashFailSeg" style={{height: `${b.fail ? 100 * b.fail / total : 0}%`}} />
+                    <i className="dashOkSeg" style={{height: `${b.ok ? 100 * b.ok / total : 0}%`}} /></div>
+                : <i className="dashZero" />}</div>
+              <span className="dashColLabel">{show ? b.label : " "}</span></div> })}
+        </div>
+      </div>
+      <div className="card dashDonutCard">
+        <div className="dashHead"><div><h3>Payments by type</h3><p className="sub">Successful payments</p></div></div>
+        {ok.length ? <><div className="dashDonutWrap">
+            <svg viewBox="0 0 84 84" className="dashDonut" role="img" aria-label="Successful payments by type">
+              <circle cx="42" cy="42" r="34" fill="none" stroke="#8882" strokeWidth="12" />
+              {donut.map(s => <circle key={s.kind} cx="42" cy="42" r="34" fill="none" stroke={s.color} strokeWidth="12"
+                strokeDasharray={`${Math.max(0, s.len - 1.5)} ${CIRC - Math.max(0, s.len - 1.5)}`} strokeDashoffset={-s.off} transform="rotate(-90 42 42)" />)}
+            </svg><div className="dashDonutCenter"><b>{ok.length}</b><span>payments</span></div></div>
+          <ul className="dashKinds">{donut.map(s => <li key={s.kind}><i style={{background: s.color}} /><span>{words(s.kind)}</span><b>{s.count}</b><small>{Math.round(100 * s.count / ok.length)}%</small></li>)}</ul></>
+        : <p className="sub">No successful payments yet.</p>}
+      </div>
+    </div>
+    <div className="dashLower">
+      <div className="card dashCard">
+        <div className="dashHead"><h3>Needs attention</h3>
+          {extra.names.includes("Notifications") && <a className="dashMore" href={href("Notifications")}>All notifications<ArrowRight size={13} /></a>}</div>
+        {tasks.map(([name, n, page]) => { const Icon = TASK_ICONS[page] || Clock; return <a key={name} className="dashTask" href={href(page)} data-task={page}>
+          <span className={"dashTaskIcon" + (n ? " on" : "")}><Icon size={15} /></span><span className="dashTaskName">{name}</span><b className={n ? "on" : ""}>{n}</b></a> })}
+      </div>
+      <div className="card dashCard">
+        <div className="dashHead"><h3>Recent activity</h3>
+          {extra.names.includes("Audit logs") && <a className="dashMore" href={href("Audit logs")}>Audit logs<ArrowRight size={13} /></a>}</div>
+        {audit.length ? <ul className="dashFeed">{audit.slice(0, 6).map(a => <li key={a.id}>
+          <span className="dashAvatar">{dashInitials(a.name)}</span>
+          <span className="dashFeedText"><b>{a.name}</b><span>{a.action}</span></span><time>{relTime(a.at)}</time></li>)}</ul>
+        : <p className="sub">No staff activity recorded yet.</p>}
+      </div>
+      <div className="card dashCard">
+        <div className="dashHead"><h3>Recent transactions</h3>
+          {extra.names.includes("Transactions") && <a className="dashMore" href={href("Transactions")}>View all<ArrowRight size={13} /></a>}</div>
+        {txs.length ? <ul className="dashFeed">{txs.slice(0, 5).map(t => <li key={t.ref}>
+          <span className="dashAvatar">{dashInitials(t.customer)}</span>
+          <span className="dashFeedText"><b>{t.party}</b><span>{t.customer} · {words(t.kind)} · {relTime(t.created)}</span></span>
+          <span className="dashFeedAmt"><b>{money(t.amount, t.currency)}</b><State v={t.status} /></span></li>)}</ul>
+        : <p className="sub">No transactions yet.</p>}
+      </div>
+    </div>
+    {quick.length > 0 && <div className="card dashQuickCard">
+      <div className="dashHead"><div><h3>Quick links</h3><p className="sub">Manage the platform</p></div></div>
+      <div className="dashQuickGrid">{quick.map(([name, Icon, count]) => <a key={name} className="dashQuick" href={href(name)} data-quick={name}>
+        <span className="dashQuickIcon"><Icon size={18} /></span><span className="dashQuickLabel">{name}</span>
+        {count ? <b className="dashQuickBadge">{count}</b> : null}<ChevronRight size={15} className="dashQuickChev" /></a>)}</div>
+    </div>}
+  </div>;
+}
+
 const PAGES = {
   "Notifications": Notifications,
   "System settings": SystemSettings,
-  "Overview": ({data, extra, run}) => {
-    const ok = data.txs.filter(t => t.status === "succeeded"), done = data.txs.filter(t => t.status !== "pending");
-    const revenue = ok.filter(t => t.fee);
-    const days = Array.from({length: 7}, (_, i) => { const d = new Date(Date.now() - (6 - i) * 864e5); return [d.toLocaleDateString("en-GB", {weekday: "short", day: "numeric"}), ok.filter(t => new Date(t.created * 1000).toDateString() === d.toDateString()).length] });
-    const tasks = [["Pending payments", data.txs.filter(t => t.status === "pending").length, "Transactions"], ["Identity checks waiting", extra.kycPending, "KYC verification"],
-      ["Open wrong-transfer cases", extra.disputesOpen, "Fraud & disputes"], ["Unanswered support messages", data.support.filter(s => s.status === "open").length, "Support messages"],
-      ["Float requests", data.asks.filter(a => a.kind === "float").length, "Agents"], ["Payout requests", data.asks.filter(a => a.kind === "settle").length, "Settlements"],
-      ["Accounts frozen or blocked", data.customers.filter(c => c.status !== "active").length, "Customers"]].filter(x => extra.names.includes(x[2]));
-    return <>
-      <Stats items={[["Customers", data.customers.length, extra.names.includes("Customers") && "Customers"], ["Transaction volume", sum(ok), extra.names.includes("Transactions") && "Transactions"],
-        ["Success rate", done.length ? `${(100 * ok.length / done.length).toFixed(1)}%` : "—"], ["Fee revenue", sum(revenue, "fee"), extra.names.includes("Reports & analytics") && "Reports & analytics"]]} />
-      <Card title="Needs attention">{tasks.map(([name, n, page]) => <a key={name} className="task" href={href(page)} data-task={page}><span>{name}</span><b className={n ? "on" : ""}>{n}</b></a>)}</Card>
-      <Card title="Successful payments, last 7 days"><Bars rows={days} /></Card>
-    </>;
-  },
+  "Overview": Dashboard,
   "Customers": Customers,
   "Wallet management": ({data, run}) => <>
     <Stats items={[["Held in USD wallets", usd(data.customers.reduce((s, c) => s + c.usd, 0))], ["Held in CDF wallets", money(data.customers.reduce((s, c) => s + c.cdf, 0), "CDF")], ["Frozen wallets", data.customers.filter(c => c.status !== "active").length]]} />

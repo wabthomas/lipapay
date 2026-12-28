@@ -295,3 +295,76 @@ html[data-theme=dark] .shell .svcGroupCount.full{background:#173524}
   .shell .setnav a{white-space:nowrap;flex:none}
 }
 @media(prefers-reduced-motion:reduce){.shell .setnav a{transition:none}}
+
+/* dashboard (Overview): KPI cards, activity chart, donut, feeds and quick links */
+.shell .dashStats{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-bottom:12px}
+.shell .dashStat{margin:0;display:flex;gap:12px;align-items:flex-start;text-decoration:none;color:inherit;transition:border-color .18s,box-shadow .18s,transform .18s}
+.shell a.dashStat:hover{transform:translateY(-2px);border-color:#f3c3c5;box-shadow:0 10px 24px #10192814}
+.shell .dashIcon{flex:none;width:42px;height:42px;border-radius:13px;background:var(--pink);color:var(--red);display:flex;align-items:center;justify-content:center}
+.shell .dashStatText{display:flex;flex-direction:column;gap:2px;min-width:0}
+.shell .dashLabel{font-size:12px;font-weight:600;color:var(--grey)}
+.shell .dashStats b{font-size:21px;letter-spacing:-.02em;overflow-wrap:anywhere}
+.shell .dashSub{font-size:12px;color:var(--grey)}
+.shell .dashMeter{display:block;width:min(150px,100%);height:6px;border-radius:3px;background:#8882;overflow:hidden;margin-top:6px}
+.shell .dashMeter i{display:block;height:100%;background:#35b266;border-radius:3px}
+.shell .dashDelta{display:inline-flex;align-items:center;gap:3px;font-size:11px;font-weight:700;margin-top:5px;width:max-content}
+.shell .dashDelta small{font-weight:500;opacity:.65}
+.shell .dashDelta.up{color:#168a47}.shell .dashDelta.down{color:var(--red)}.shell .dashDelta.flat{color:var(--grey)}
+.shell .dashMain{display:grid;grid-template-columns:minmax(0,2fr) minmax(270px,1fr);gap:12px;margin-bottom:12px;align-items:start}
+.shell .dashMain>.card,.shell .dashLower>.card{margin:0}
+.shell .dashHead{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:8px}
+.shell .dashHead h3{margin:0}
+.shell .dashHead .sub{margin:3px 0 0}
+.shell .dashMore{display:inline-flex;align-items:center;gap:3px;font-size:12px;font-weight:700;color:var(--red);text-decoration:none;white-space:nowrap;padding-top:3px}
+.shell .dashLegend{display:flex;gap:16px;font-size:12px;color:var(--grey);margin:4px 0 10px}
+.shell .dashLegend i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:6px}
+.shell .dashLegend .lgOk{background:var(--red)}.shell .dashLegend .lgFail{background:#e0a100}
+.shell .dashChart{display:flex;gap:6px;height:210px}
+.shell .dashChart.dense{gap:3px}
+.shell .dashCol{flex:1;min-width:0;display:flex;flex-direction:column}
+.shell .dashColPlot{flex:1;display:flex;align-items:flex-end;justify-content:center;min-height:0}
+.shell .dashStack{width:min(28px,72%);display:flex;flex-direction:column;border-radius:7px 7px 3px 3px;overflow:hidden}
+.shell .dashOkSeg{display:block;background:linear-gradient(180deg,#ef4b52,#d71920)}
+.shell .dashCol.last .dashOkSeg{background:linear-gradient(180deg,#2a2a30,#0c0c0e)}
+.shell .dashFailSeg{display:block;background:#e8b021}
+.shell .dashZero{width:min(28px,72%);height:3px;border-radius:2px;background:#8883}
+.shell .dashColLabel{text-align:center;font-size:11px;color:var(--grey);margin-top:7px;white-space:nowrap;overflow:hidden;line-height:1.3}
+.shell .dashDonutWrap{position:relative;width:150px;margin:10px auto 6px}
+.shell .dashDonut{display:block;width:100%;height:auto}
+.shell .dashDonutCenter{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}
+.shell .dashDonutCenter b{font-size:22px;line-height:1;letter-spacing:-.02em}
+.shell .dashDonutCenter span{font-size:10px;text-transform:uppercase;letter-spacing:.07em;color:var(--grey);margin-top:3px}
+.shell .dashKinds{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:7px}
+.shell .dashKinds li{display:flex;align-items:center;gap:8px;font-size:12.5px}
+.shell .dashKinds i{flex:none;width:9px;height:9px;border-radius:3px}
+.shell .dashKinds span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.shell .dashKinds small{width:34px;text-align:right;color:var(--grey)}
+.shell .dashLower{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:12px;margin-bottom:12px;align-items:start}
+.shell .dashTask{display:flex;align-items:center;gap:10px;padding:9px 2px;border-bottom:1px solid #8882;color:inherit;text-decoration:none;font-size:13px}
+.shell .dashTask:last-child{border-bottom:0}
+.shell .dashTaskIcon{flex:none;width:30px;height:30px;border-radius:9px;background:#8881;color:var(--grey);display:flex;align-items:center;justify-content:center}
+.shell .dashTaskIcon.on{background:var(--pink);color:var(--red)}
+.shell .dashTaskName{flex:1;min-width:0}
+.shell .dashTask b{min-width:24px;padding:2px 6px;border-radius:12px;background:#8882;text-align:center;font-size:12px}
+.shell .dashTask b.on{background:var(--red);color:#fff}
+.shell .dashFeed{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.shell .dashFeed li{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid #8882}
+.shell .dashFeed li:last-child{border-bottom:0}
+.shell .dashAvatar{flex:none;width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,#d71920,#7d0d11);color:#fff;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700}
+.shell .dashFeedText{flex:1;min-width:0;display:flex;flex-direction:column}
+.shell .dashFeedText b{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.shell .dashFeedText span{font-size:12px;color:var(--grey);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.shell .dashFeed time{font-size:11px;color:var(--grey);white-space:nowrap}
+.shell .dashFeedAmt{display:flex;flex-direction:column;align-items:flex-end;gap:3px}
+.shell .dashFeedAmt b{font-size:13px;white-space:nowrap}
+.shell .dashQuickGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-top:8px}
+.shell .dashQuick{display:flex;align-items:center;gap:11px;padding:12px;border:1px solid #f0f0f3;border-radius:14px;text-decoration:none;color:inherit;font-size:13px;font-weight:600;transition:border-color .15s,box-shadow .15s,transform .15s}
+.shell .dashQuick:hover{border-color:#f3c3c5;box-shadow:0 8px 20px #10192812;transform:translateY(-1px)}
+.shell .dashQuickIcon{flex:none;width:36px;height:36px;border-radius:11px;background:var(--pink);color:var(--red);display:flex;align-items:center;justify-content:center;transition:background .15s,color .15s}
+.shell .dashQuick:hover .dashQuickIcon{background:var(--red);color:#fff}
+.shell .dashQuickLabel{flex:1;min-width:0}
+.shell .dashQuickBadge{min-width:22px;padding:2px 7px;border-radius:11px;background:var(--red);color:#fff;font-size:11px;text-align:center}
+.shell .dashQuickChev{color:#b4b8c0;flex:none}
+@media(max-width:1100px){.shell .dashMain{grid-template-columns:1fr}}
+@media(max-width:700px){.shell .dashChart{height:180px}.shell .dashStats{grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}}
+@media(prefers-reduced-motion:reduce){.shell .dashStat,.shell .dashQuick{transition:none}.shell a.dashStat:hover,.shell .dashQuick:hover{transform:none}}
