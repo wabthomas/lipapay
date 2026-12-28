@@ -2,7 +2,7 @@ import CaseDesk from "./CaseDesk.jsx";
 import {QrSvg} from "./QrCard.jsx";
 import {useEffect, useRef, useState} from "react";
 import {Bell, ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, Banknote, BarChart3, Building2, ChevronDown, Code, Coins, DollarSign, Droplets, Eye, FileText, GraduationCap, Headphones, IdCard, Landmark, LayoutDashboard, Link2, LogOut, Pencil, X,
-  Megaphone, PanelLeftClose, PanelLeftOpen, Pause, Play, Percent, QrCode, ScrollText, Search, Settings, ShieldAlert, Smartphone, Store, ToggleRight, Tv, UserCog, Users, Wallet, MessageSquare, Star, Zap} from "lucide-react";
+  CircleCheck, LayoutGrid, List, Megaphone, PanelLeftClose, PanelLeftOpen, Pause, Play, Percent, QrCode, ScrollText, Search, Settings, ShieldAlert, Smartphone, Store, ToggleRight, Tv, UserCog, Users, Wallet, MessageSquare, Star, Zap} from "lucide-react";
 import {api, cents, newKey, offline, portalKind, portalToken, usd} from "./lib.js";
 import {LOGOS} from "./logos.js";
 import {Back, Field, Form, Logo} from "./ui.jsx";
@@ -188,12 +188,28 @@ const GROUP_META = {
   "Other payments": {icon: Banknote, blurb: "Top-ups and checkout payments."},
 };
 
-function Services({block, done}) {
+const relTime = t => { const s = Math.max(0, Date.now() / 1000 - (t || 0));
+  if (s < 60) return "just now"; if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h ago`; if (s < 2592000) return `${Math.floor(s / 86400)}d ago`;
+  return new Date((t || 0) * 1000).toLocaleDateString("en-GB", {day: "numeric", month: "short"}) };
+
+function Services({block, done, txs}) {
   const [busy, setBusy] = useState("");
   const [busyGroup, setBusyGroup] = useState("");
   const [armedGroup, setArmedGroup] = useState("");
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("all");
+  const [view, setView] = useState("grid");
+  const groups = [...new Set(block.items.map(s => s.group))];
+  const [activeGroup, setActiveGroup] = useState(groups[0] || "");
+  const layoutRef = useRef(null);
+  useEffect(() => {
+    const root = layoutRef.current;
+    if (!root) return;
+    const obs = new IntersectionObserver(entries => entries.forEach(e => { if (e.isIntersecting) setActiveGroup(e.target.dataset.svcSec) }), {rootMargin: "-20% 0px -65% 0px"});
+    root.querySelectorAll("[data-svc-sec]").forEach(s => obs.observe(s));
+    return () => obs.disconnect();
+  }, [query, filter]);
   const toggle = async s => {
     setBusy(s.id);
     try { await call("admin/service", {id: s.id, active: !s.active}); done(`${s.name} is now ${s.active ? "unavailable" : "available"} to customers.`) }
@@ -211,13 +227,41 @@ function Services({block, done}) {
     } catch (e) { done(e.message, true) }
     setBusyGroup("");
   };
-  const groups = [...new Set(block.items.map(s => s.group))];
   const matches = s => (filter === "all" || (filter === "on") === s.active)
     && (!query || `${s.name} ${s.id} ${s.group} ${SERVICE_META[s.id]?.desc || ""}`.toLowerCase().includes(query.toLowerCase()));
   const visible = block.items.filter(matches);
   const filters = [["all", "All", block.items.length], ["on", "Available", block.items.filter(s => s.active).length],
     ["off", "Paused", block.items.filter(s => !s.active).length]];
-  return <div className="svcPage" data-services-page="">
+  // usage per service, from the transactions already loaded for the portal (kinds are unambiguous: bills carry their biller as provider)
+  const svcOf = t => t.kind === "bill" ? t.provider : t.kind === "airtime" ? "airtime" : t.kind === "merchant" ? "merchant" : t.kind === "request" ? "request" : t.provider;
+  const usage = {};
+  (txs || []).forEach(t => {
+    if (t.status !== "succeeded") return;
+    const id = svcOf(t);
+    if (!block.items.some(s => s.id === id)) return;
+    const u = usage[id] || (usage[id] = {count: 0, usd7: 0, cdf7: 0, last: 0});
+    u.count++; u.last = Math.max(u.last, t.created || 0);
+    if (t.created >= Date.now() / 1000 - 7 * 86400) { if (t.currency === "CDF") u.cdf7 += t.amount; else u.usd7 += t.amount }
+  });
+  const fmtVol = u => { if (!u) return "—"; const parts = []; if (u.usd7) parts.push(usd(u.usd7)); if (u.cdf7) parts.push(`${u.cdf7.toLocaleString("en-US")} CDF`); return parts.join(" + ") || "—" };
+  const paused = block.items.filter(s => !s.active);
+  const slug = g => g.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  const goTo = id => document.getElementById(id)?.scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start"});
+  return <div className="svcLayout" ref={layoutRef} data-services-page="">
+    <aside className="card svcRail" data-svc-rail="" aria-label="Payment services summary">
+      <p className="svcRailTitle">Groups</p>
+      {groups.map(g => { const items = block.items.filter(s => s.group === g), on = items.filter(s => s.active).length;
+        const GroupIcon = (GROUP_META[g] || {icon: ToggleRight}).icon;
+        return <a key={g} href="#" data-svc-jump={g} aria-current={activeGroup === g ? "true" : undefined}
+          onClick={e => { e.preventDefault(); setActiveGroup(g); goTo(`svc-group-${slug(g)}`) }}>
+          <GroupIcon size={15} /><span>{g}</span><b className={on === items.length ? "full" : on ? "" : "none"}>{on}/{items.length}</b></a> })}
+      <div className="svcRailSep" />
+      <p className="svcRailTitle">Paused</p>
+      {paused.length ? paused.map(s => <a key={s.id} href="#" className="svcRailPausedLink" data-svc-jumpcard={s.id}
+        onClick={e => { e.preventDefault(); goTo(`svc-${s.id}`) }}><i className="svcRailDot" />{s.name}</a>)
+        : <p className="svcRailOk"><CircleCheck size={15} />All services available</p>}
+    </aside>
+    <div className="svcMain">
     <div className="svcBar">
       <label className="find"><Search size={15} /><input type="search" aria-label="Search payment services" placeholder="Search a service — Airtel, SNEL, airtime…"
         value={query} onChange={e => setQuery(e.target.value)} /></label>
@@ -226,6 +270,10 @@ function Services({block, done}) {
           onClick={() => setFilter(id)}>{label} <i>{count}</i></button>)}
       </div>
       {(query || filter !== "all") && <span className="svcShown">{visible.length} of {block.items.length} shown</span>}
+      <div className="svcView" role="group" aria-label="Card view">
+        <button type="button" data-svc-view="grid" aria-pressed={view === "grid"} aria-label="Grid view" title="Grid view" onClick={() => setView("grid")}><LayoutGrid size={15} /></button>
+        <button type="button" data-svc-view="list" aria-pressed={view === "list"} aria-label="List view" title="List view" onClick={() => setView("list")}><List size={15} /></button>
+      </div>
     </div>
     {groups.map(g => {
       const items = block.items.filter(s => s.group === g);
@@ -235,7 +283,7 @@ function Services({block, done}) {
       const Meta = GROUP_META[g] || {icon: ToggleRight, blurb: ""};
       const GroupIcon = Meta.icon;
       const groupBusy = busyGroup === g || items.some(s => busy === s.id);
-      return <section className="svcGroup" key={g} aria-label={g}>
+      return <section className="svcGroup" key={g} id={`svc-group-${slug(g)}`} data-svc-sec={g} aria-label={g}>
         <div className="svcGroupHead">
           <span className="svcGroupIcon"><GroupIcon size={19} /></span>
           <div className="svcGroupText"><h3>{g}</h3><p>{Meta.blurb}</p></div>
@@ -250,11 +298,12 @@ function Services({block, done}) {
                 onClick={() => toggleGroup(g, items, true)}>
                 <Play size={13} />Resume group</button>}
         </div>
-        <div className="svcGrid">
+        <div className={"svcGrid" + (view === "list" ? " list" : "")}>
           {shown.map(s => {
             const meta = SERVICE_META[s.id] || {};
             const Icon = meta.icon;
-            return <article className={"card svcCard" + (s.active ? "" : " off")} key={s.id} data-svc-card={s.id}>
+            const u = usage[s.id];
+            return <article className={"card svcCard" + (s.active ? "" : " off")} key={s.id} id={`svc-${s.id}`} data-svc-card={s.id}>
               <div className="svcTop">
                 <span className="svcLogo" style={Icon ? {color: meta.color, background: meta.bg} : undefined}>
                   {meta.logo ? <img src={meta.logo} alt="" /> : Icon ? <Icon size={22} /> : <ToggleRight size={22} />}
@@ -264,6 +313,11 @@ function Services({block, done}) {
               <h4>{s.name}</h4>
               <p className="svcId">{s.id}</p>
               <p className="svcDesc">{meta.desc || (s.active ? "Accepting new payments from customers." : "New payments through this service are refused.")}</p>
+              <div className="svcMeta">
+                <span><small>Payments</small><b>{u ? u.count : "—"}</b></span>
+                <span><small>Volume · 7d</small><b>{fmtVol(u)}</b></span>
+                <span><small>Last payment</small><b>{u?.last ? relTime(u.last) : "—"}</b></span>
+              </div>
               <div className="svcFoot">
                 <span className="svcEffect">{s.active ? "Accepting new payments" : "New payments refused"}</span>
                 <button type="button" role="switch" className="switch" aria-checked={s.active} aria-label={s.name} data-service={s.id}
@@ -284,6 +338,7 @@ function Services({block, done}) {
       <span className="svcSoonItem"><Landmark size={17} /><span><b>Bank transfers</b><small>Bank account in and out</small></span><em>Coming soon</em></span>
     </div>
     <p className="hint svcHint">Crypto and bank transfers are not built yet, so they always show “Coming soon”. Switching a service off stops new payments through it; payments already in progress still complete.</p>
+    </div>
   </div>;
 }
 
@@ -380,7 +435,7 @@ function Announce({done}) {
     <button type="button" className="btn" data-announce="" onClick={send}>Send</button></div>;
 }
 
-function Block({b, done}) {
+function Block({b, done, txs}) {
   const head = <h3>{b.title}</h3>;
   switch (b.type) {
     case "stats": return <div className="stats">{b.items.map(s => <div className="card" key={s.label}><span>{s.label}</span><b>{s.value}</b></div>)}</div>;
@@ -396,7 +451,7 @@ function Block({b, done}) {
     case "disputes": return <DisputeCases block={b} done={done} />;
     case "qr": return <div className="card center qrcard">{head}<div className="qrframe"><QrSvg text={b.value} label={b.title} /></div><p className="sub">{b.text}</p></div>;
     case "rate": return <Rate block={b} done={done} />;
-    case "services": return <Services block={b} done={done} />;
+    case "services": return <Services block={b} done={done} txs={txs} />;
     case "create": return <CreateForm block={b} done={done} />;
     case "cash": return <CashForm block={b} done={done} />;
     default: return null;
@@ -530,7 +585,7 @@ export default function Portal({hash}) {
         <p className="sub">{data.name} · {data.role}</p>
         {flash && <div className={"note" + (bad ? " bad" : "")} role="status">{flash}</div>}
         {data.role === "admin"
-          ? <AdminPage confirmAction={label => confirmAction(label, Boolean(data.security?.password))} renderCase={c => <Case key={c.id} c={c} done={done} />} security={data.security} me={data.name} name={page} data={data.data} pages={data.pages} done={done} blocks={data.pages[page].filter(b => ADMIN_BLOCKS.includes(b.type)).map((b, i) => <Block key={i} b={b} done={done} />)} />
+          ? <AdminPage confirmAction={label => confirmAction(label, Boolean(data.security?.password))} renderCase={c => <Case key={c.id} c={c} done={done} />} security={data.security} me={data.name} name={page} data={data.data} pages={data.pages} done={done} blocks={data.pages[page].filter(b => ADMIN_BLOCKS.includes(b.type)).map((b, i) => <Block key={i} b={b} done={done} txs={data.data?.txs} />)} />
           : data.pages[page].map((b, i) => <Block key={i} b={b} done={done} />)}
       </section>
     </div>

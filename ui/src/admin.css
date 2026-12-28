@@ -416,3 +416,53 @@ html[data-theme=dark] .shell .profbtn{background:#1f1f24;border-color:#33333a;co
   .shell .profChev{display:none}
 }
 @media(prefers-reduced-motion:reduce){.shell .navgrouphead .navchev,.shell .profChev{transition:none}.shell .profdrop{animation:none}}
+
+/* payment services v2 (desktop): sticky summary rail, usage stats per card, grid/list views */
+.shell .svcLayout{display:flex;gap:16px;align-items:flex-start}
+.shell .svcRail{position:sticky;top:124px;flex:none;width:224px;margin:0;padding:10px}
+.shell .svcRailTitle{font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--grey);padding:6px 10px 8px}
+.shell .svcRail a{display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:10px;color:inherit;text-decoration:none;font-size:12.5px;font-weight:600;transition:background .15s,color .15s}
+.shell .svcRail a:hover{background:#8881}
+.shell .svcRail a[aria-current=true]{background:#d7192014;color:var(--red)}
+.shell .svcRail a b{margin-left:auto;font-size:11px;font-weight:700;background:#8882;padding:1px 7px;border-radius:9px;line-height:1.4}
+.shell .svcRail a b.full{background:#e6f6ec;color:#168a47}
+.shell .svcRail a b.none{background:var(--pink);color:var(--red)}
+.shell .svcRailSep{height:1px;background:#8882;margin:10px 6px}
+.shell .svcRailDot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--red)}
+.shell .svcRail a.svcRailPausedLink{font-weight:500}
+.shell .svcRailOk{display:flex;align-items:center;gap:7px;margin:0;padding:4px 10px;font-size:12px;font-weight:600;color:#168a47}
+.shell .svcMain{flex:1;min-width:0}
+.shell .svcGroup{scroll-margin-top:118px}
+.shell .svcCard{scroll-margin-top:118px}
+.shell .svcMeta{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px;padding-top:12px;border-top:1px solid #f0f0f3}
+.shell .svcMeta small{display:block;font-size:9.5px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--grey)}
+.shell .svcMeta b{display:block;font-size:12.5px;margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.shell .svcView{display:flex;gap:3px;margin-left:auto;padding:3px;border:1px solid #8883;border-radius:20px;background:#fff;flex:none}
+.shell .svcView button{width:32px;height:28px;border-radius:16px;display:grid;place-items:center;background:none;border:0;color:var(--grey);cursor:pointer}
+.shell .svcView button[aria-pressed=true]{background:var(--red);color:#fff}
+html[data-theme=dark] .shell .svcView{background:#1f1f24;border-color:#33333a}
+html[data-theme=dark] .shell .svcRail a b.full{background:#173524}
+.shell .svcGrid.list{grid-template-columns:1fr}
+.shell .svcGrid.list .svcCard{display:grid;grid-template-columns:52px minmax(150px,190px) minmax(0,1fr) 190px 182px;grid-template-areas:"logo name desc meta foot";align-items:center;column-gap:14px}
+.shell .svcGrid.list .svcTop{grid-area:logo}
+.shell .svcGrid.list .svcCard h4{grid-area:name;margin:0}
+.shell .svcGrid.list .svcId{display:none}
+.shell .svcGrid.list .svcDesc{grid-area:desc;margin:0;min-height:0}
+.shell .svcGrid.list .svcMeta{grid-area:meta;margin:0;padding:0;border-top:0;grid-template-columns:1fr 1fr}
+.shell .svcGrid.list .svcMeta span:last-child{display:none}
+.shell .svcGrid.list .svcFoot{grid-area:foot;margin:0;padding:0;border-top:0}
+.shell .svcGrid.list .svcPill{display:none}
+.shell .svcGrid.list .svcCard:hover{transform:none}
+@media(max-width:1200px){.shell .svcGrid.list .svcCard{grid-template-columns:52px minmax(140px,170px) minmax(0,1fr) 170px 170px}}
+@media(max-width:900px){
+  .shell .svcLayout{flex-direction:column}
+  .shell .svcRail{position:static;width:auto;align-self:stretch;display:flex;align-items:center;gap:6px;overflow-x:auto;padding:8px}
+  .shell .svcRailTitle,.shell .svcRailSep,.shell .svcRailOk,.shell .svcRailPausedLink,.shell .svcRail a b{display:none}
+  .shell .svcRail a{white-space:nowrap;flex:none}
+  .shell .svcGrid.list .svcCard{display:flex;flex-direction:column;align-items:stretch}
+  .shell .svcGrid.list .svcCard h4{margin-top:10px}
+  .shell .svcGrid.list .svcMeta{grid-template-columns:repeat(3,1fr);margin-top:12px;padding-top:12px;border-top:1px solid #f0f0f3}
+  .shell .svcGrid.list .svcMeta span:last-child{display:block}
+  .shell .svcGrid.list .svcFoot{margin-top:auto;padding-top:13px;border-top:1px solid #f0f0f3}
+  .shell .svcGrid.list .svcPill{display:inline-flex}
+}
