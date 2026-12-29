@@ -7,6 +7,7 @@ import {api, cents, newKey, offline, portalKind, portalToken, usd} from "./lib.j
 import {LOGOS} from "./logos.js";
 import {Back, Field, Form, Logo} from "./ui.jsx";
 import AdminPage from "./Admin.jsx";
+import MerchantPage, {MerchantBar} from "./Merchant.jsx";
 import Alarm from "./Alarm.jsx";
 import LiveReview from "./LiveReview.jsx";
 import PasswordPrompt from "./PasswordPrompt.jsx";
@@ -520,8 +521,14 @@ export default function Portal({hash}) {
       </aside>
       <section key={data.role + page}>
         {canReview && <LiveReview data={data.data} updatedAt={updatedAt} href={link} profile={profileMenu} />}
+        {data.role === "merchant" && data.data && <MerchantBar data={data.data} updatedAt={updatedAt} profile={profileMenu} />}
         {wrongPortal && <div className="note">This is a <b>{data.role}</b> account. Open the dedicated <a href={PORTAL_META[data.role].href}>{PORTAL_META[data.role].label}</a>.</div>}
-        {!canReview ? (
+        {data.role === "merchant" && data.data ? (
+          <>
+            {page !== names[0] ? <div className="topbar"><Back onClick={() => history.back()} /><h1>{page}</h1></div> : <h1>{page}</h1>}
+            <p className="sub">{data.name} · {data.role}</p>
+          </>
+        ) : !canReview ? (
           <>
             <div className="topbar profbar">
               {profileMenu}
@@ -538,7 +545,9 @@ export default function Portal({hash}) {
         {flash && <div className={"note" + (bad ? " bad" : "")} role="status">{flash}</div>}
         {data.role === "admin"
           ? <AdminPage confirmAction={label => confirmAction(label, Boolean(data.security?.password))} renderCase={c => <Case key={c.id} c={c} done={done} />} security={data.security} me={data.name} name={page} data={data.data} pages={data.pages} done={done} blocks={data.pages[page].filter(b => ADMIN_BLOCKS.includes(b.type)).map((b, i) => <Block key={i} b={b} done={done} />)} />
-          : data.pages[page].map((b, i) => <Block key={i} b={b} done={done} />)}
+          : data.role === "merchant" && data.data
+            ? <MerchantPage page={page} data={data.data} done={done} />
+            : data.pages[page].map((b, i) => <Block key={i} b={b} done={done} />)}
       </section>
     </div>
   );

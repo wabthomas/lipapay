@@ -275,11 +275,37 @@ def agent(app, user):
     return {name: blocks for name, blocks in pages.items() if name not in hidden}
 
 
+def merchant_data(app, user):
+    code = user["org"]
+    reqs = app.run("SELECT * FROM requests WHERE user_id=? ORDER BY created DESC", user["id"]).fetchall()
+    req_kind = {r["code"]: r["type"] for r in reqs}
+    pays = app.run("SELECT t.*, u.name payer, u.phone pphone FROM tx t JOIN users u ON u.id=t.user_id WHERE (kind='merchant' AND party=?) "
+                   "OR (kind='request' AND party IN (SELECT code FROM requests WHERE user_id=?)) ORDER BY t.id DESC", code, user["id"]).fetchall()
+    asks = app.run("SELECT * FROM asks WHERE user_id=? AND kind='settle' ORDER BY id DESC LIMIT 30", user["id"]).fetchall()
+    sup = app.run("SELECT * FROM support WHERE user_id=? ORDER BY id DESC LIMIT 30", user["id"]).fetchall()
+    return {
+        "profile": {"name": user["name"], "code": code, "phone": user["phone"], "status": user["status"], "suspended": app.merchant_off(code)},
+        "unsettled": {"usd": app.balance(f"merchant:{code}"), "cdf": app.balance(f"merchant:{code}:CDF")},
+        "waiting_settle": bool(app.waiting_ask(user["id"], "settle")),
+        "txs": [{"ref": p["ref"], "created": p["created"], "customer": p["payer"], "phone": p["pphone"], "amount": p["amount"],
+                 "currency": p["currency"], "status": p["status"], "kind": req_kind.get(p["party"], p["kind"]) if p["kind"] == "request" else "qr",
+                 "party": p["party"], "provider": p["provider"]} for p in pays],
+        "requests": [{"code": r["code"], "type": r["type"], "amount": r["amount"], "currency": r["currency"], "note": r["note"],
+                      "created": r["created"], "tx_ref": r["tx_ref"],
+                      "status": "Open" if not r["tx_ref"] else "Cancelled" if r["tx_ref"] == "cancelled" else "Paid"} for r in reqs],
+        "asks": [{"id": a["id"], "amount": a["amount"], "note": a["note"], "status": a["status"], "reply": a["reply"], "created": a["created"]} for a in asks],
+        "messages": [{"id": m["id"], "created": m["created"], "title": m["title"], "body": m["body"]} for m in app.messages_for(user["id"])],
+        "support": [{"id": r["id"], "created": r["created"], "message": r["message"], "status": r["status"], "reply": r["reply"]} for r in sup],
+    }
+
+
 def portal_data(app, user, ApiError):
     role = user["role"]
     if role not in ("admin", "merchant", "agent"):
         raise ApiError("This account has no portal access.", 403)
     pages = admin(app) if role == "admin" else merchant(app, user) if role == "merchant" else agent(app, user)
+    if role == "merchant":
+        return {"name": user["name"], "role": role, "pages": pages, "data": merchant_data(app, user)}
     if role != "admin":
         return {"name": user["name"], "role": role, "pages": pages}
     data = app.admin_data(user)

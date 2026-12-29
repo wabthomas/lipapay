@@ -1,0 +1,157 @@
+/* Merchant desktop portal: sticky merchant bar, KPI cards, analytics, QR poster, requests & settlements */
+
+.mTopbar{position:sticky;top:0;z-index:40;margin:-8px 0 16px;padding:10px 14px;border-radius:16px;background:var(--card,#fff);border:1px solid #ececf0;box-shadow:0 6px 20px #1019280d;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.mTopbarLeft{display:flex;align-items:center;gap:11px;min-width:0}
+.mStoreBadge{flex:none;width:38px;height:38px;border-radius:12px;background:var(--pink);color:var(--red);display:flex;align-items:center;justify-content:center}
+.mStoreMeta{display:flex;flex-direction:column;gap:2px;min-width:0}
+.mStoreTitle{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.mStoreTitle b{font-size:14.5px;letter-spacing:-.01em}
+.mStoreSub{font-size:11.5px;color:var(--grey)}
+.mStatusDot{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:700;padding:3px 9px;border-radius:20px}
+.mStatusDot i{width:6px;height:6px;border-radius:50%;background:currentColor}
+.mStatusDot.on{background:#e6f6ec;color:#168a47}
+.mStatusDot.off{background:var(--pink);color:var(--red)}
+.mTopbarRight{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.mBalanceChip,.mQrChip{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:12px;border:1px solid #ececf0;background:#fafafb;color:inherit;text-decoration:none;font-size:12px;transition:border-color .15s,background .15s}
+.mBalanceChip span{color:var(--grey)}
+.mBalanceChip b{font-weight:700;color:var(--black)}
+.mBalanceChip:hover,.mQrChip:hover{border-color:#f3c3c5;background:#fff}
+.mQrChip{font-weight:600;color:var(--red);background:var(--pink);border-color:transparent}
+.mQrChip:hover{background:#f9d8d9;border-color:#f3c3c5}
+.mTopbar .profmenu{padding-left:10px;border-left:1px solid #8883}
+.mTopbar .profdrop{left:auto;right:0}
+
+.shell .mCopyPill{display:inline-flex;align-items:center;gap:5px;width:auto;min-height:0;margin:0;padding:3px 9px;border-radius:10px;border:1px solid #8883;background:#8881;color:inherit;font-family:inherit;font-size:11.5px;font-weight:600;cursor:pointer;box-shadow:none;transition:border-color .15s,background .15s}
+.shell .mCopyPill.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.04em}
+.shell .mCopyPill:hover{border-color:var(--red);background:var(--pink);color:var(--red)}
+.shell .mCopyPill .ok{color:#168a47}
+
+/* Overview layout */
+.mDash{display:flex;flex-direction:column;gap:12px}
+.mDash>.note{margin:0}
+.mChartControls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.mSideStack{display:flex;flex-direction:column;gap:12px;min-width:0}
+.mSideStack>.card{margin:0}
+.mLowerGrid{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(290px,1fr);gap:12px;align-items:start}
+.mLowerGrid>.card{margin:0}
+
+.mEyebrow{display:block;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--grey);margin-bottom:3px}
+.mQuickQrBody{display:flex;align-items:center;gap:16px}
+.mQuickQrThumb{flex:none;width:104px;height:104px;padding:7px;border-radius:14px;background:#fff;border:1px solid #ececf0;display:flex;align-items:center;justify-content:center}
+.mQuickQrThumb svg{width:100%;height:100%;display:block}
+.mQuickQrInfo{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.mQuickQrInfo b{font-size:18px;letter-spacing:.02em;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.mQuickQrInfo .sub{margin:2px 0 6px;font-size:12px}
+
+.mActionGrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.mActionTile{display:flex;align-items:center;gap:10px;padding:11px 12px;border-radius:14px;border:1px solid #ececf0;background:#fafafb;color:inherit;text-decoration:none;transition:border-color .15s,transform .15s,box-shadow .15s}
+.mActionTile:hover{border-color:#f3c3c5;background:#fff;transform:translateY(-1px);box-shadow:0 8px 18px #10192810}
+.mActionIcon{flex:none;width:34px;height:34px;border-radius:10px;background:var(--pink);color:var(--red);display:flex;align-items:center;justify-content:center}
+.mActionTile.primary{background:linear-gradient(145deg,#26262c,#17171a);border-color:#26262c;color:#fff}
+.mActionTile.primary .mActionIcon{background:#d71920;color:#fff}
+.mActionTile.primary small{color:#b6b8c2}
+.mActionTile.primary .mActionChev{color:#8c8e99}
+.mActionText{flex:1;min-width:0;display:flex;flex-direction:column}
+.mActionText b{font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mActionText small{font-size:11px;color:var(--grey);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mActionChev{flex:none;color:#b4b8c0}
+
+.mOpenList{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.mOpenList li{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid #8882}
+.mOpenList li:last-child{border-bottom:0;padding-bottom:0}
+.mOpenType{flex:none;font-size:10px;font-weight:700;letter-spacing:.05em;padding:4px 7px;border-radius:8px;background:var(--pink);color:var(--red)}
+.mOpenText{flex:1;min-width:0;display:flex;flex-direction:column}
+.mOpenText b{font-size:13px}
+.mOpenText small{font-size:11.5px;color:var(--grey);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Subpages & split grids */
+.mPage{display:flex;flex-direction:column;gap:12px}
+.mPage>.card{margin:0}
+.mSplitGrid{display:grid;grid-template-columns:minmax(300px,390px) minmax(0,1fr);gap:14px;align-items:start}
+.mSplitGrid>.card,.mRequestsLayout>.card,.mMainCol>.card{margin:0}
+.mRequestsLayout{display:grid;grid-template-columns:minmax(300px,360px) minmax(0,1fr);gap:14px;align-items:start}
+.mMainCol{display:flex;flex-direction:column;gap:12px;min-width:0}
+
+/* Detail & inline refund */
+.mDetailBlock{display:flex;flex-direction:column;gap:10px}
+.mRefundBox{padding-top:8px;border-top:1px solid #8882}
+.mRefundForm{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.mRefundForm input{width:140px;height:34px;padding:0 10px;border-radius:10px;border:1px solid #8884;font-size:13px;background:#fff}
+
+/* Pay code card */
+.mPayCode{margin-top:14px;padding:14px;border-radius:14px;border:1px solid #ececf0;background:#fafafb;display:flex;gap:14px;align-items:center}
+.mPayCodeQr{flex:none;width:112px;height:112px;padding:8px;border-radius:12px;background:#fff;border:1px solid #ececf0}
+.mPayCodeQr svg{width:100%;height:100%;display:block}
+.mPayCodeMeta{flex:1;min-width:0}
+.mPayCodeMeta b{display:block;font-size:15px;letter-spacing:.03em;margin-bottom:4px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.mPayCodeMeta .sub{margin:0 0 10px;font-size:12px}
+.mPayCodeMeta .acts{margin:0}
+.mRowActs{margin:0;gap:6px;flex-wrap:nowrap}
+
+/* QR Poster */
+.mPosterCard{text-align:center;padding:24px 22px}
+.mPosterHead{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.mPosterBrand{font-size:18px;font-weight:700;letter-spacing:-.02em}
+.mPosterBrand b{color:var(--red)}
+.mPosterTag{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--grey)}
+.mPosterCard h2{margin:0 0 16px;font-size:22px;letter-spacing:-.02em}
+.mPosterQr{width:210px;height:210px;margin:0 auto 16px;padding:14px;border-radius:20px;background:#fff;border:1px solid #ececf0;box-shadow:0 10px 26px #10192812}
+.mPosterQr svg{width:100%;height:100%;display:block}
+.mPosterCode{display:inline-flex;align-items:center;gap:10px;padding:8px 14px;border-radius:14px;background:#fafafb;border:1px solid #ececf0;margin-bottom:12px}
+.mPosterCode>span{font-size:11.5px;color:var(--grey);font-weight:600}
+.mPosterActs{justify-content:center;margin:10px 0 0}
+
+.mStepsList{margin:10px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:12px}
+.mStepsList li{font-size:13px}
+.mStepsList li>b{display:block;margin-bottom:2px}
+.mStepsList li span{color:var(--grey);font-size:12.5px}
+
+/* Customers */
+.mCustCell{display:inline-flex;align-items:center;gap:9px}
+.dashAvatar.sm{width:28px;height:28px;font-size:10px}
+
+/* Settlements hero */
+.mHeroBalance{background:radial-gradient(circle at 105% -25%,#d719204a 0,transparent 46%),linear-gradient(145deg,#26262c,#17171a);color:#fff;border-color:#2a2a30}
+.mHeroBalance .mEyebrow{color:#a8aab5}
+.mHeroBalance .sub{color:#c9cad1;margin-bottom:14px}
+.mHeroAmt{font-size:30px;font-weight:700;letter-spacing:-.03em;margin:4px 0 8px;color:#4ad17f}
+.mHeroStatus{display:flex;align-items:center;gap:10px;padding-top:12px;border-top:1px solid #ffffff1f;font-size:12.5px;color:#d6d7de}
+
+/* Settings */
+.mVerifiedBadge{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700;padding:4px 10px;border-radius:14px;background:#e6f6ec;color:#168a47}
+.mThemePicker{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
+.shell .mThemePicker button{display:flex;align-items:center;justify-content:center;gap:7px;padding:11px 10px;border-radius:12px;border:1px solid #8883;background:transparent;color:inherit;font-family:inherit;font-size:13px;font-weight:600;cursor:pointer;box-shadow:none}
+.shell .mThemePicker button[aria-pressed=true]{border-color:var(--red);background:var(--pink);color:var(--red)}
+
+/* Dark mode */
+html[data-theme=dark] .mTopbar{background:#1b1b20;border-color:#ffffff1f;box-shadow:0 8px 24px #0006}
+html[data-theme=dark] .mBalanceChip{background:#232329;border-color:#33333a}
+html[data-theme=dark] .mBalanceChip b{color:#ececf0}
+html[data-theme=dark] .mBalanceChip:hover{background:#2a2a32}
+html[data-theme=dark] .mQrChip{background:#3b1f23;color:#ff8a8f}
+html[data-theme=dark] .mStatusDot.on{background:#173524;color:#55d488}
+html[data-theme=dark] .mActionTile{background:#1c1c21;border-color:#33333a}
+html[data-theme=dark] .mActionTile:hover{background:#24242b;border-color:#d7192066}
+html[data-theme=dark] .mPayCode,html[data-theme=dark] .mPosterCode{background:#1a1a1f;border-color:#33333a}
+html[data-theme=dark] .mRefundForm input{background:#1f1f24;border-color:#33333a;color:#ececf0}
+html[data-theme=dark] .mVerifiedBadge{background:#173524;color:#55d488}
+
+/* Responsive */
+@media(max-width:1100px){
+  .mLowerGrid,.mSplitGrid,.mRequestsLayout{grid-template-columns:1fr}
+}
+@media(max-width:700px){
+  .mTopbar{padding:10px 12px}
+  .mActionGrid{grid-template-columns:1fr}
+  .mQuickQrBody{flex-direction:column;align-items:flex-start}
+}
+@media(prefers-reduced-motion:reduce){
+  .mActionTile,.mBalanceChip,.mQrChip,.mCopyPill{transition:none}
+  .mActionTile:hover{transform:none}
+}
+@media print{
+  aside,.mTopbar,.mSideStack,.topbar,section>p.sub{display:none!important}
+  .mSplitGrid{display:block}
+  .mPosterCard{box-shadow:none;border:1px solid #ddd}
+  .mPosterActs{display:none}
+}
